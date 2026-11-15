@@ -86,4 +86,44 @@ class OtpExtractorTest {
 
     // A real one that didn't reach the Mac (9 Nov 2026): four digits, "log in", the code repeated after a #.
     @Test fun truemedsFourDigits() = assertCode("7008", "Use 7008 to log in to Truemeds. Never share this OTP with anyone. \n\n@www.truemeds.in #7008")
+
+    // Everyday messages that used to be copied as codes.
+
+    @Test fun propertyVisitsWithListingLinks() = assertNoCode(
+        "Still searching for your perfect home near Kalyan Nagar? Here are 15 Nov's instant property visits 🏡 " +
+            "Sunday, 15 Nov 2 confirmed visits · 1:00 PM – 5:00 PM 🕒 1:00 PM 3BHK · ₹50,000 Sahasra Grand Apartments 🔗 " +
+            "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kalyan-nagar-bangalore-for-rs-50000/8a9f930076137679017613cd2b021ea2/detail " +
+            "🕒 5:00 PM 2BHK · ₹35,000 Bhavana Homes 🔗 https://www.nobroker.in/property/2-bhk-apartment-for-rent-in-horamavu-bangalore-for-rs-35000/8a9faf827b5c942e017b5d084a052c00/detail",
+    )
+
+    @Test fun orderConfirmed() = assertNoCode("Your order is confirmed! Order ID 482913 will be delivered by Tuesday.")
+
+    @Test fun bookingConfirmed() = assertNoCode("Booking confirmed for 2 guests. PNR 4829137. Show this at check-in.")
+
+    @Test fun loginAlert() = assertNoCode("New login to your account from Chrome on Mac at 1452 hrs. If this wasn't you, reset your password.")
+
+    @Test fun promoCodeNumeric() = assertNoCode("Use code 4521 at checkout for 20% off your next order!")
+
+    @Test fun promoCodeLetters() = assertNoCode("Flat 30% off! Use code SAVE30 on the app. Offer valid today.")
+
+    @Test fun amountAfterRsDash() = assertNoCode("Your verification is complete. Rent for-rs-50000 paid.")
+
+    @Test fun farNumberIgnored() = assertNoCode(
+        "Security tip: we will never ask you for your PIN. Your monthly statement for the period ending on the fifteenth is ready: 482913 pages.",
+    )
+
+    @Test fun codeWithLinkStillFound() = assertCode(
+        "736104",
+        "736104 is your OTP to log in to Swiggy. Do not share it with anyone. https://swiggy.com/app/1234567",
+    )
+
+    @Test fun weakWordWithCodeOnlyPhrase() = assertCode("551902", "551902 to confirm your login. Do not share this with anyone.")
+
+    // Real formats that must never be missed.
+
+    @Test fun smsRetrieverHash() = assertCode("482913", "<#> Your Zepto sign in: 482913\nFA+9qCX9VSu")
+
+    @Test fun pinIs() = assertCode("4821", "Your login PIN is 4821. -ICICI Bank")
+
+    @Test fun passwordIs() = assertCode("739104", "Your temporary password is 739104")
 }

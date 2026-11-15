@@ -5,17 +5,34 @@ import kotlin.math.abs
 /**
  * Finds a one-time code in an SMS or notification.
  *
- * A message only counts if it mentions a code-related word (in many languages). Among the
- * number-like tokens, amounts, card or account endings, phone numbers and dates are skipped,
- * and the token closest to the code word wins, with a preference for 6 digits.
+ * A message only counts if it has a strong sign of a code: a word that only codes use (OTP,
+ * verification, passcode, 验证码…) or a phrase only code messages have ("do not share", "valid
+ * for 10 min"). Words that also turn up in everyday messages ("confirmed", "login", "security")
+ * only help pick the number, never qualify a message on their own. Links are ignored (a listing
+ * URL like ".../for-rs-50000/..." is not a code), as are amounts, card or account endings, order
+ * and booking numbers, promo codes, phone numbers and dates; the number has to sit close to the
+ * code word, and the closest one wins, with a preference for 6 digits.
  */
 object OtpExtractor {
 
-    private val keywords = listOf(
+    /** Everyday words that also appear near codes: they help place the number, but never qualify a message. */
+    private val weakKeywords = listOf(
+        "verify", "pin", "login", "log in", "sign in", "sign-in", "security", "authentication",
+        "authenticate", "auth", "confirm", "token",
+    )
+
+    /** Phrases only code messages have: together with a weak word, they qualify a message. */
+    private val codeOnlyPhrase = Regex(
+        """do not share|don'?t share|never share|not share (?:it|this)|valid (?:for|till|upto|up to)|expires? (?:in|at)|\d+\s*min(?:ute)?s?\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val strongKeywords = listOf(
         // English
-        "otp", "one time password", "one-time password", "one time pin", "verification", "verify",
-        "code", "passcode", "pin", "2fa", "two-factor", "login", "log in", "sign in", "sign-in",
-        "security", "authentication", "authenticate", "auth", "confirm", "token",
+        "otp", "one time password", "one-time password", "one time pin", "verification",
+        "code", "passcode", "2fa", "two-factor", "pin is", "pin:", "password is", "password:",
+        // Android's SMS Retriever: apps that read their own OTP must start the message with this.
+        "<#>",
         // Other languages
         "código", "codigo", "clave", "contraseña", "senha", "verificação", "verificación",
         "code de", "vérification", "bestätigungscode", "sicherheitscode", "kode", "verifikasi",
@@ -23,6 +40,11 @@ object OtpExtractor {
         "ओटीपी", "सत्यापन", "कोड", "ওটিপি", "கடவுச்", "验证码", "驗證碼", "校验码", "動態密碼",
         "認証", "確認コード", "인증", "รหัส",
     )
+
+    private val keywords get() = strongKeywords + weakKeywords
+
+    /** Links, blanked out before looking for numbers (keeping every other position the same). */
+    private val link = Regex("""(?:https?://|www\.)\S+|\b[\w-]+\.(?:com|in|app|net|org|io|co)(?:/\S*)?""", RegexOption.IGNORE_CASE)
 
     private val candidatePattern = Regex(
         // 4–8 digits, optionally split once by a space or dash (123 456, 123-456),
@@ -34,8 +56,12 @@ object OtpExtractor {
     private val alphanumericPattern = Regex("""(?<![\p{L}\p{N}])([A-Z0-9]{6,8})(?![\p{L}\p{N}])""")
 
     // A letter just before ("Roblox: ", "Dropbox ") means it's the end of a word, not "x"/"box".
-    private val amountBefore = Regex("""(?<![\p{L}])(?:rs\.?|inr|₹|\$|usd|eur|€|£|gbp|amt|amount|bal|balance)\s*:?\s*$""", RegexOption.IGNORE_CASE)
-    private val accountBefore = Regex("""(?<![\p{L}])(?:a/c|acct|account|card|ending|ending in|xx+|\*+|x+|no\.?|number|ref|ref\.? no|order|txn|id)\s*:?\s*$""", RegexOption.IGNORE_CASE)
+    private val amountBefore = Regex("""(?<![\p{L}])(?:rs\.?|inr|₹|\$|usd|eur|€|£|gbp|amt|amount|bal|balance)\s*[:-]?\s*$""", RegexOption.IGNORE_CASE)
+    private val accountBefore = Regex("""(?<![\p{L}])(?:a/c|acct|account|card|ending|ending in|xx+|\*+|x+|no\.?|number|ref|ref\.? no|order|order id|txn|id|booking|booking id|pnr|ticket|tracking|awb|invoice|bill)\s*[:#]?\s*$""", RegexOption.IGNORE_CASE)
+    /** "Use code 4521 for 20% off": a promo code, not a sign-in code. */
+    private val promoNear = Regex("""coupon|promo|voucher|% off|cashback|discount|offer""", RegexOption.IGNORE_CASE)
+    /** How far (in characters) a number may be from the code word and still count. */
+    private const val NEAR = 60
     /**
      * Grouped numbers like 1-888-280-4331 or +91 98765 43210: three or more groups are a phone
      * number, never a code (codes split at most once, as in 123-456).
@@ -48,7 +74,11 @@ object OtpExtractor {
 
     fun extract(text: String): String? {
         if (text.isBlank()) return null
+        // Links can't hold a code worth copying; blank them out so their numbers aren't candidates.
+        val text = link.replace(text) { " ".repeat(it.value.length) }
         val lower = text.lowercase()
+        val strong = strongKeywords.any { lower.indicesOf(it).isNotEmpty() }
+        if (!strong && !(weakKeywords.any { lower.indicesOf(it).isNotEmpty() } && codeOnlyPhrase.containsMatchIn(text))) return null
         val keywordPositions = keywords.flatMap { word -> lower.indicesOf(word) }
         if (keywordPositions.isEmpty()) return null
 
@@ -69,10 +99,14 @@ object OtpExtractor {
             if (accountBefore.containsMatchIn(before)) continue
             if (phoneRanges.any { start <= it.last && end > it.first } || phoneBefore.containsMatchIn(before)) continue
             if (code.length == 4 && code.toInt() in 1900..2099 && !strongBefore.containsMatchIn(before)) continue
+            val around = text.substring(maxOf(0, start - 30), minOf(text.length, end + 30))
+            if (promoNear.containsMatchIn(around) && !Regex("otp|verification|passcode", RegexOption.IGNORE_CASE).containsMatchIn(around)) continue
 
             val distance = keywordPositions.minOf { position ->
                 if (position < start) start - position else abs(position - end)
             }
+            // Far from every code word: some other number in the message.
+            if (distance > NEAR && !strongBefore.containsMatchIn(before) && !strongAfter.containsMatchIn(after)) continue
             var score = 100 - minOf(distance, 100)
             if (code.length == 6) score += 12
             if (code.length in 5..8) score += 4
@@ -89,7 +123,8 @@ object OtpExtractor {
             .firstOrNull { token -> token.any(Char::isDigit) && token.any(Char::isLetter) && token.count(Char::isDigit) >= 2 }
             ?.takeIf { token ->
                 val index = text.indexOf(token)
-                keywordPositions.any { abs(it - index) < 40 }
+                keywordPositions.any { abs(it - index) < 40 } &&
+                    !promoNear.containsMatchIn(text.substring(maxOf(0, index - 40), minOf(text.length, index + token.length + 40)))
             }
     }
 
