@@ -244,9 +244,7 @@ final class OverlayController {
         let notchHeight = screen.safeAreaInsets.top
         if notchHeight > 0 {
             placementState.placement = .notch(notchHeight: notchHeight)
-            if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-                placementState.notchWidth = screen.frame.width - left.width - right.width
-            }
+            if let notch = screen.notchRect { placementState.notchWidth = notch.width }
             panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height,
                                   width: width, height: height), display: true)
         } else {
@@ -261,11 +259,7 @@ final class OverlayController {
     static func dropTarget(model: AppModel, statusFrame: NSRect?) -> NSRect? {
         if model.displayMode == .menuBar, let statusFrame { return statusFrame.insetBy(dx: -80, dy: -80) }
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }) else { return nil }
-        if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-            let notch = NSRect(x: screen.frame.minX + left.width, y: screen.frame.maxY - screen.safeAreaInsets.top,
-                               width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
-            return notch.insetBy(dx: -120, dy: -120)
-        }
+        if let notch = screen.notchRect { return notch.insetBy(dx: -120, dy: -120) }
         if model.displayMode == .menuBar || !model.hasNotch, let statusFrame, screen.frame.intersects(statusFrame) {
             return statusFrame.insetBy(dx: -80, dy: -80)
         }

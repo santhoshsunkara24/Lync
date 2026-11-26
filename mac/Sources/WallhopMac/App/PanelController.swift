@@ -156,7 +156,7 @@ final class PanelController {
 
     private func position(size: CGSize) {
         let width = size.width, height = size.height
-        if inNotch, let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) {
+        if inNotch, let screen = NSScreen.withNotch {
             panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height),
                            display: true)
             panel.invalidateShadow()
@@ -241,10 +241,8 @@ final class PanelController {
 
     /// The point is on the notch's black area (the panel is drawn under it while open).
     private func onNotch(_ point: NSPoint) -> Bool {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }),
-              let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return false }
-        return point.y >= screen.frame.maxY - screen.safeAreaInsets.top
-            && point.x > screen.frame.minX + left.width && point.x < screen.frame.maxX - right.width
+        guard let notch = NSScreen.withNotch?.notchRect else { return false }
+        return point.y >= notch.minY && point.x > notch.minX && point.x < notch.maxX
     }
 
     private func removeMonitors() {
@@ -323,11 +321,7 @@ private struct PanelRoot: View {
 
     /// The notch's size on the built-in display.
     private static var notchSize: CGSize {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }),
-              let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else {
-            return CGSize(width: 200, height: 32)
-        }
-        return CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
+        NSScreen.withNotch?.notchRect?.size ?? CGSize(width: 200, height: 32)
     }
 }
 
@@ -371,16 +365,12 @@ final class NotchSensor {
     /// Covers the notch on the built-in display; hidden when there's no notch or in menu bar mode.
     func update(active: Bool) {
         if DevEnv.on("WALLHOP_CAPTURE") { NSLog("Lync: notch sensor active=\(active)") }
-        guard active, let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }),
-              let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else {
+        guard active, let notch = NSScreen.withNotch?.notchRect else {
             window.orderOut(nil)
             if DevEnv.on("WALLHOP_CAPTURE") { NSLog("Lync: sensor visible=\(window.isVisible)") }
             return
         }
-        let height = screen.safeAreaInsets.top
-        let x = screen.frame.minX + left.width
-        let width = screen.frame.width - left.width - right.width
-        window.setFrame(NSRect(x: x, y: screen.frame.maxY - height, width: width, height: height), display: true)
+        window.setFrame(notch, display: true)
         view.frame = NSRect(origin: .zero, size: window.frame.size)
         view.resetTracking()
         window.orderFrontRegardless()

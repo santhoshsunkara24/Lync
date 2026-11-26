@@ -70,7 +70,6 @@ import app.wallhop.link.LinkState
 import app.wallhop.link.TransferPhase
 import app.wallhop.link.TransferState
 import app.wallhop.ui.components.LocalOverlays
-import app.wallhop.ui.components.DisabledAlpha
 import app.wallhop.ui.components.ProgressBar
 import app.wallhop.ui.components.copyCode
 import app.wallhop.ui.design.Figtree
@@ -115,7 +114,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -168,13 +166,11 @@ private fun style(size: Int, weight: Int, tracking: Float = 0f, line: Int = (siz
 // Titles and section titles in Galindo, the wordmark's face, like every page's big title.
 private val Title = app.wallhop.ui.design.Type.pageTitle
 private val Section = TextStyle(fontFamily = app.wallhop.ui.design.Galindo, fontSize = 22.sp, lineHeight = 28.sp)
-private val CardTitle = style(19, 600, -0.1f, 24)
 private val Overline = style(12, 600, 0.1f)
 private val Body = style(13, 500)
 private val Label = style(14, 600)
 private val Meta = style(12, 500)
 private val TransferTitle = style(22, 600, -0.2f, 27)
-private val HeroName = style(24, 500, -0.2f, 30)
 private val HeroMeta = style(14, 500)
 private val CodeStyle = style(30, 600, 1.2f, 36)
 
@@ -733,8 +729,6 @@ private val SmallCardWidth = 204.dp
 private val HeroPadding = Space.m
 /** The link beside a card's title; the card's text lines up after it. */
 private val CardGlyph = 20.dp
-/** The clasped link beside the Mac's name at the top of Home. */
-private val HeaderGlyph = 24.dp
 
 /**
  * The row's height: the tallest card's content. The cards' text is measured at their width,

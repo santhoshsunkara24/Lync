@@ -196,8 +196,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var bluetoothPhone: PairedPhone?
     @Published private(set) var battery: Int?
     @Published private(set) var charging = false
-    /// When the current phone connected, for the phone card's "connected 5 min ago".
-    @Published private(set) var connectedAt: Date?
     @Published private(set) var pairingRequest: PairingRequest?
     @Published private(set) var pairedPhones: [PairedPhone] = []
     /// Shows the pairing QR in the panel, for adding another phone.
@@ -363,7 +361,7 @@ final class AppModel: ObservableObject {
     var isPaired: Bool { !pairedPhones.isEmpty }
 
     /// A built-in display with a notch is connected.
-    var hasNotch: Bool { NSScreen.screens.contains { $0.safeAreaInsets.top > 0 } }
+    var hasNotch: Bool { NSScreen.withNotch != nil }
     /// This Mac has a notch, but it isn't available now (lid closed, external displays only).
     var notchUnavailable: Bool { !hasNotch && UserDefaults.standard.bool(forKey: "sawNotch") }
 
@@ -371,7 +369,7 @@ final class AppModel: ObservableObject {
     func noteScreens() {
         if hasNotch { UserDefaults.standard.set(true, forKey: "sawNotch") }
     }
-    var notchHeight: CGFloat { NSScreen.screens.first { $0.safeAreaInsets.top > 0 }?.safeAreaInsets.top ?? 0 }
+    var notchHeight: CGFloat { NSScreen.withNotch?.safeAreaInsets.top ?? 0 }
 
     /// The newest code from the last minute, for the panel's big code card: the same minute it's on
     /// the clipboard, so the card and "on your clipboard" go together. Older codes stay in Recent.
@@ -634,7 +632,7 @@ final class AppModel: ObservableObject {
             connectedPhone = phone
             waitWork?.cancel()
             waitedLong = false
-            if !wasConnected { connectedAt = Date(); themeStore.phoneConnected() }
+            if !wasConnected { themeStore.phoneConnected() }
             reloadPaired()
             // Just paired: "Linked with …" is still saying it, so no second note on top.
             let justLinked = linkedAt.map { Date().timeIntervalSince($0) < 4 } ?? false
@@ -670,7 +668,6 @@ final class AppModel: ObservableObject {
             if connectedPhone?.id == phone.id {
                 macInfo.phoneDisconnected()
                 connectedPhone = nil
-                connectedAt = nil
                 if bluetoothPhone == nil { themeStore.phoneDisconnected() }
                 battery = nil
                 nowPlaying = nil
@@ -1805,19 +1802,6 @@ final class AppModel: ObservableObject {
                     self.show(.call(id), for: nil)
                 }
             }
-        }
-    }
-
-    /// Removed here once the phone was told; if it can't be, it stays and the user is told.
-    func dismissNotification(_ key: String) {
-        server.dismissNotification(key: key) { [weak self] sent in
-            guard let self else { return }
-            guard sent else {
-                self.report(Problem.actionFailed(.disconnected).with("Try again") { [weak self] in self?.dismissNotification(key) })
-                return
-            }
-            self.notifications.removeAll { $0.key == key }
-            if self.live == .notification(key: key) { self.hideLive() }
         }
     }
 
