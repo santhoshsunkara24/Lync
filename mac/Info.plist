@@ -2,47 +2,47 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleExecutable</key>
-    <string>Lync</string>
-    <key>CFBundleIdentifier</key>
-    <string>app.wallhop.mac</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>Lync</string>
-    <key>CFBundleDisplayName</key>
-    <string>Lync</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
-    <key>CFBundleVersion</key>
-    <string>3</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
-    <key>LSUIElement</key>
-    <true/>
-    <key>LSApplicationCategoryType</key>
-    <string>public.app-category.productivity</string>
-    <key>NSLocalNetworkUsageDescription</key>
-    <string>Lync connects to your phone over your local network.</string>
-    <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>When your phone isn't on the same Wi-Fi, Lync gets its codes, calls and notifications over Bluetooth. It only connects to the phone you paired.</string>
-    <key>NSBonjourServices</key>
-    <array>
-        <string>_wallhop._tcp</string>
-    </array>
-    <key>NSHumanReadableCopyright</key>
-    <string>© 2026 Santhosh Sunkara. Free and open source.</string>
-    <key>SUFeedURL</key>
-    <string>https://lyncapp.vercel.app/appcast.xml</string>
-    <key>SUPublicEDKey</key>
-    <string>dLT1ZwJN1hmYTvm04VyLPwF42m6TMAuBWQDEduHIxqA=</string>
-    <key>SUEnableAutomaticChecks</key>
-    <true/>
-    <key>LSFileQuarantineEnabled</key>
-    <true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Lync</string>
+	<key>CFBundleExecutable</key>
+	<string>Lync</string>
+	<key>CFBundleIdentifier</key>
+	<string>app.wallhop.mac</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Lync</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.1</string>
+	<key>CFBundleVersion</key>
+	<string>4</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>LSFileQuarantineEnabled</key>
+	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>When your phone isn't on the same Wi-Fi, Lync gets its codes, calls and notifications over Bluetooth. It only connects to the phone you paired.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_wallhop._tcp</string>
+	</array>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Santhosh Sunkara. Free and open source.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lync connects to your phone over your local network.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://lyncapp.vercel.app/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>dLT1ZwJN1hmYTvm04VyLPwF42m6TMAuBWQDEduHIxqA=</string>
 </dict>
 </plist>
