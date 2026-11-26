@@ -194,6 +194,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var connectedPhone: PairedPhone?
     /// A phone reaching this Mac over Bluetooth only (codes, calls and notifications; no files).
     @Published private(set) var bluetoothPhone: PairedPhone?
+    /// "Over Bluetooth" was said since the phone was last on Wi‑Fi. The Bluetooth link renews
+    /// itself often; each renewal isn't news.
+    private var bluetoothAnnounced = false
+    /// When the Bluetooth link last went away, so a long absence is announced again.
+    private var bluetoothLostAt: Date?
     @Published private(set) var battery: Int?
     @Published private(set) var charging = false
     @Published private(set) var pairingRequest: PairingRequest?
@@ -632,6 +637,7 @@ final class AppModel: ObservableObject {
             connectedPhone = phone
             waitWork?.cancel()
             waitedLong = false
+            bluetoothAnnounced = false
             if !wasConnected { themeStore.phoneConnected() }
             reloadPaired()
             // Just paired: "Linked with …" is still saying it, so no second note on top.
@@ -653,8 +659,14 @@ final class AppModel: ObservableObject {
         case .bluetooth(let phone):
             let was = bluetoothPhone
             bluetoothPhone = phone
+            if phone == nil, was != nil { bluetoothLostAt = Date() }
+            // Once after Wi‑Fi goes, or after the phone was away a while; not for every renewal.
             if let phone, was == nil, connectedPhone == nil {
-                show(.quiet(symbol: "dot.radiowaves.left.and.right", text: "\(phone.name) · over Bluetooth"), for: 1.8)
+                let longGap = bluetoothLostAt.map { Date().timeIntervalSince($0) > 30 * 60 } ?? true
+                if !bluetoothAnnounced || longGap {
+                    bluetoothAnnounced = true
+                    show(.quiet(symbol: "dot.radiowaves.left.and.right", text: "\(phone.name) · over Bluetooth"), for: 1.8)
+                }
             }
             // Over Bluetooth it's still your phone: keep its colours (the last ones it sent).
             if phone != nil { themeStore.phoneConnected() } else if connectedPhone == nil { themeStore.phoneDisconnected() }
