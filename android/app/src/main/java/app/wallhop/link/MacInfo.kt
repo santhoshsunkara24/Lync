@@ -34,7 +34,9 @@ internal class MacInfoStore(private val context: Context) {
     )
 
     fun save(info: MacInfo, wallpaperJpeg: ByteArray?) {
-        if (wallpaperJpeg != null) file.writeBytes(wallpaperJpeg)
+        // A new picture is kept; none at all (a moving wallpaper on the Mac) drops the old one, so
+        // it doesn't come back after a restart.
+        if (wallpaperJpeg != null) file.writeBytes(wallpaperJpeg) else if (info.wallpaper == null) file.delete()
         prefs.edit()
             .putInt("battery", info.battery ?: -1)
             .putBoolean("charging", info.charging)

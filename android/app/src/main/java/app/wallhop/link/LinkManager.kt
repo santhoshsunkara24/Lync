@@ -241,30 +241,10 @@ class LinkManager private constructor(private val context: Context) {
         // Codes that waited for the Mac go across now, over Bluetooth.
         if (path != null) pendingCodes.drain(System.currentTimeMillis()).forEach { sendOtp(it.code, it.sender, it.app) }
     }) { message ->
-        when (message.type) {
-            "call_cmd" -> message.string("action")?.let { action ->
-                val err = app.wallhop.calls.CallControl.performErr(context, action)
-                val id = message.string("id")
-                val path = blePath
-                if (id != null && path != null) scope.launch { runCatching { path.send(ack(id, err)) } }
-            }
-            // Text and links from the Mac, off Wi‑Fi: the same as over Wi‑Fi.
-            "text" -> {
-                Notifications.textFromMac(context, message.bodyText, store.get()?.name ?: "your Mac")
-                record(ActivityEntry(UUID.randomUUID().toString(), ActivityEntry.Kind.FromMac, "Text from your Mac", "Copied on this phone"))
-                val id = message.string("id"); val path = blePath
-                if (id != null && path != null) scope.launch { runCatching { path.send(Message.of("ack", "id" to id, "ok" to true)) } }
-            }
-            "open_url" -> message.string("url")?.let { url ->
-                val shown = app.wallhop.extras.LinkFromMac.show(context, url)
-                record(ActivityEntry(UUID.randomUUID().toString(), ActivityEntry.Kind.FromMac, "Link from your Mac", url))
-                val id = message.string("id"); val path = blePath
-                if (id != null && path != null) scope.launch { runCatching { path.send(ack(id, if (shown) null else "notifications_blocked")) } }
-            }
-            // Find my phone works off Wi-Fi too.
-            "ring" -> if (message.string("action") == "stop") app.wallhop.extras.PhoneFinder.stop(context)
-                else app.wallhop.extras.PhoneFinder.start(context)
-            else -> Unit // Everything else needs Wi-Fi.
+        // Off Wi‑Fi only the shared messages work (handleShared); everything else needs Wi‑Fi.
+        // Undispatched: it runs right here, in arrival order, until an ack has to wait to send.
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            handleShared(message, store.get()?.name ?: "your Mac") { reply -> blePath?.let { path -> runCatching { path.send(reply) } } }
         }
     }
     /** Why the Bluetooth backup isn't advertising (it failed to start), for Settings. */
@@ -339,6 +319,8 @@ class LinkManager private constructor(private val context: Context) {
     /** Starts discovery and the reconnect loop. Safe to call many times. */
     @Synchronized
     fun start() {
+        // Paused from the notification: nothing reconnects (a code waits) until the pause ends.
+        if (LinkPause.paused(context)) return
         discovery.start()
         mainHandler.post { startWatchers() }
         registerNetworkCallback()
@@ -655,12 +637,6 @@ class LinkManager private constructor(private val context: Context) {
                 macInfoStore.save(info, jpeg)
             }
             "ack" -> session.completeAck(message)
-            "text" -> {
-                val text = message.bodyText
-                Notifications.textFromMac(context, text, session.macName)
-                record(ActivityEntry(UUID.randomUUID().toString(), ActivityEntry.Kind.FromMac, "Text from your Mac", "Copied on this phone"))
-                message.string("id")?.let { session.send(Message.of("ack", "id" to it, "ok" to true)) }
-            }
             // Replies, actions and dismissals only while notification mirroring is on in Lync. The
             // ack says why one didn't work (PROTOCOL.md, notif_reply ack codes).
             "notif_reply" -> {
@@ -672,9 +648,6 @@ class LinkManager private constructor(private val context: Context) {
                     else -> app.wallhop.otp.OtpNotificationListener.replyErr(context, key, message.bodyText)
                 }
                 message.string("id")?.let { session.send(ack(it, err)) }
-            }
-            "notif_dismiss" -> if (notificationsOn) {
-                message.string("key")?.let { app.wallhop.otp.OtpNotificationListener.dismiss(it) }
             }
             "notif_action" -> {
                 val key = message.string("key")
@@ -740,15 +713,6 @@ class LinkManager private constructor(private val context: Context) {
                     if (id != null) runCatching { session.send(ack(id, err)) }
                 }
             }
-            // Android doesn't let a background app open the browser: a notification does, and
-            // Activity keeps the link (tap opens it) in case notifications are blocked.
-            "open_url" -> message.string("url")?.let { url ->
-                val shown = app.wallhop.extras.LinkFromMac.show(context, url)
-                record(ActivityEntry(UUID.randomUUID().toString(), ActivityEntry.Kind.FromMac, "Link from your Mac", url))
-                message.string("id")?.let { session.send(ack(it, if (shown) null else "notifications_blocked")) }
-            }
-            "ring" -> if (message.string("action") == "stop") app.wallhop.extras.PhoneFinder.stop(context)
-                else app.wallhop.extras.PhoneFinder.start(context)
             "media_cmd" -> message.string("action")?.let { action -> mainHandler.post { media.command(action) } }
             // The Mac wants a feature that's off: its ask sheet here, or a notification that opens it.
             "ask_feature" -> message.string("key")?.takeIf { it in setOf("codes", "calls", "texts", "app_notifications") }?.let { key ->
@@ -759,11 +723,6 @@ class LinkManager private constructor(private val context: Context) {
                     "texts" -> "Your Mac would like to show your texts"
                     else -> "Your Mac would like your notifications"
                 })
-            }
-            // The Mac waits up to 3 s for this ack before saying the button didn't work.
-            "call_cmd" -> message.string("action")?.let { action ->
-                val err = app.wallhop.calls.CallControl.performErr(context, action)
-                message.string("id")?.let { session.send(ack(it, err)) }
             }
             // Files fail one at a time (reported in the file_end ack); the link stays up.
             "batch_start" -> {
@@ -815,8 +774,45 @@ class LinkManager private constructor(private val context: Context) {
                     reportIncoming(Problems.received(finished.total - finished.failed, finished.total, finished.err))
                 }
             }
-            else -> Unit // Unknown types are ignored so newer Macs keep working.
+            // Text, links, clearing notifications, ring and call buttons: the same over Bluetooth (handleShared).
+            // Unknown types are ignored so newer Macs keep working.
+            else -> handleShared(message, session.macName) { session.send(it) }
         }
+    }
+
+    /**
+     * Messages from the Mac that work the same over Wi‑Fi and Bluetooth. [reply] sends the ack
+     * back the way the message came. Returns false for anything else.
+     */
+    private suspend fun handleShared(message: Message, macName: String, reply: suspend (Message) -> Unit): Boolean {
+        when (message.type) {
+            "text" -> {
+                Notifications.textFromMac(context, message.bodyText, macName)
+                record(ActivityEntry(UUID.randomUUID().toString(), ActivityEntry.Kind.FromMac, "Text from your Mac", "Copied on this phone"))
+                message.string("id")?.let { reply(Message.of("ack", "id" to it, "ok" to true)) }
+            }
+            // Android doesn't let a background app open the browser: a notification does, and
+            // Activity keeps the link (tap opens it) in case notifications are blocked.
+            "open_url" -> message.string("url")?.let { url ->
+                val shown = app.wallhop.extras.LinkFromMac.show(context, url)
+                record(ActivityEntry(UUID.randomUUID().toString(), ActivityEntry.Kind.FromMac, "Link from your Mac", url))
+                message.string("id")?.let { reply(ack(it, if (shown) null else "notifications_blocked")) }
+            }
+            // Clear on the Mac clears it here too, over Bluetooth as well (notifications come that way).
+            "notif_dismiss" -> if (notificationsOn) {
+                message.string("key")?.let { app.wallhop.otp.OtpNotificationListener.dismiss(it) }
+            }
+            // Find my phone works off Wi‑Fi too.
+            "ring" -> if (message.string("action") == "stop") app.wallhop.extras.PhoneFinder.stop(context)
+                else app.wallhop.extras.PhoneFinder.start(context)
+            // The Mac waits up to 3 s for this ack before saying the button didn't work.
+            "call_cmd" -> message.string("action")?.let { action ->
+                val err = app.wallhop.calls.CallControl.performErr(context, action)
+                message.string("id")?.let { reply(ack(it, err)) }
+            }
+            else -> return false
+        }
+        return true
     }
 
     private val notificationsOn: Boolean

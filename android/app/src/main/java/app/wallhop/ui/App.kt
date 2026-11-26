@@ -87,7 +87,6 @@ import app.wallhop.ui.components.ButtonStyle
 import app.wallhop.ui.components.LocalOverlays
 import app.wallhop.ui.components.ToastAction
 import app.wallhop.ui.components.WButton
-import app.wallhop.ui.design.Type
 import app.wallhop.ui.screens.LicencesScreen
 import app.wallhop.ui.screens.MacDetails
 import app.wallhop.ui.screens.showEntryActions
@@ -137,6 +136,8 @@ fun WallhopRoot(link: LinkManager, demo: Boolean = false) {
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         resumes++
+        // Opening Lync ends a pause from the notification.
+        app.wallhop.link.LinkPause.clear(context)
         link.start()
         onPauseOrDispose { }
     }

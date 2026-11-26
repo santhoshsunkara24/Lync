@@ -13,6 +13,10 @@ final class MacInfoReporter {
     private var lastSent: [String: AnyHashable] = [:]
     private var sentWallpaper: String?
     private var timer: Timer?
+    private var wallpaperTimer: Timer?
+    private var observers: [NSObjectProtocol] = []
+    /// The wallpaper file (and its date) last looked at, to notice a change cheaply.
+    private var wallpaperKey: String?
 
     init(server: LinkServer) {
         self.server = server
@@ -25,9 +29,24 @@ final class MacInfoReporter {
             self?.locked = false
             self?.send()
         }
-        // Battery and wallpaper have no cheap change notifications; a minute is fresh enough.
+        // Battery has no cheap change notification; a minute is fresh enough for it.
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.send() }
         timer?.tolerance = 10
+        // The wallpaper has none either, but which file it is costs almost nothing to check, so a
+        // new one reaches the phone within seconds rather than a minute.
+        wallpaperTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
+            guard let self, self.server.isConnected else { return }
+            let key = Self.wallpaperFileKey()
+            if key != self.wallpaperKey { self.wallpaperKey = key; self.send() }
+        }
+        wallpaperTimer?.tolerance = 2
+        // A new space, waking, or a display coming or going can each show a different wallpaper.
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.send() })
+        }
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in self?.send() })
     }
 
     /// A new connection starts with nothing, so everything is sent again.
@@ -48,7 +67,7 @@ final class MacInfoReporter {
         var fields: [String: AnyHashable] = [
             "locked": locked,
             "laptop": power != nil,
-            "notch": NSScreen.screens.contains { $0.safeAreaInsets.top > 0 },
+            "notch": NSScreen.withNotch != nil,
         ]
         if let power {
             fields["battery"] = power.level
@@ -83,10 +102,21 @@ final class MacInfoReporter {
 
     private static var wallpaperCache: (key: String, value: (hash: String, jpeg: Data)?)?
 
-    /// The main screen's wallpaper as a small JPEG. Nil for wallpapers that aren't still images
-    /// (e.g. moving aerials), in which case the phone draws its own.
+    /// The display with the menu bar: the same one every time, unlike `NSScreen.main`, which
+    /// follows the focused window from display to display.
+    private static var wallpaperScreen: NSScreen? { NSScreen.screens.first }
+
+    /// Which wallpaper file is showing, and when it last changed. Nil when there's no still image.
+    private static func wallpaperFileKey() -> String? {
+        guard let screen = wallpaperScreen, let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// The menu bar display's wallpaper as a small JPEG. Nil for wallpapers that aren't still
+    /// images (e.g. moving aerials): the phone is told, and draws its own instead.
     private static func wallpaper() -> (hash: String, jpeg: Data)? {
-        guard let screen = NSScreen.main, let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
+        guard let screen = wallpaperScreen, let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         let key = "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)"
         if let cache = wallpaperCache, cache.key == key { return cache.value }

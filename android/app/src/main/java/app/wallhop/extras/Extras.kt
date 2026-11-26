@@ -221,6 +221,8 @@ class SendClipboardActivity : ComponentActivity() {
             return
         }
         val link = LinkManager.get(this)
+        // Sending on purpose ends a pause from the notification.
+        app.wallhop.link.LinkPause.clear(this)
         // Not paired, forgotten, or already known to be away: say so now instead of after a wait.
         val state = link.state.value
         val now = when {

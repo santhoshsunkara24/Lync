@@ -59,6 +59,7 @@ class LinkService : Service() {
             return
         }
         setRefused(this, false)
+        LinkPause.clear(this)
         link.start()
         ContextCompat.registerReceiver(
             this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -76,12 +77,16 @@ class LinkService : Service() {
             }
         }
         scope.launch {
-            link.state.distinctUntilChanged { a, b -> a::class == b::class && a == b }.collect { state ->
-                runCatching {
-                    NotificationManagerCompat.from(this@LinkService)
-                        .notify(Notifications.LINK_NOTIFICATION_ID, Notifications.linkNotification(this@LinkService, state))
+            kotlinx.coroutines.flow.combine(link.state, link.bluetooth) { state, bluetooth -> state to bluetooth }
+                .distinctUntilChanged()
+                .collect { (state, bluetooth) ->
+                    // Swiped away: don't bring it back on every change (it returns when Lync is opened).
+                    if (LinkPause.swiped) return@collect
+                    runCatching {
+                        NotificationManagerCompat.from(this@LinkService)
+                            .notify(Notifications.LINK_NOTIFICATION_ID, Notifications.linkNotification(this@LinkService, state, bluetooth))
+                    }
                 }
-            }
         }
     }
 
@@ -108,7 +113,8 @@ class LinkService : Service() {
         scope.cancel()
         // "Run in background" off and no Lync screen open: nothing should keep running, so stop
         // the reconnect loop, Bonjour, the network callback and the watchers too.
-        if (!app.wallhop.core.Features.on(this, app.wallhop.core.Features.Key.Background) && screensOpen == 0) link.stop()
+        // Paused from the notification: everything stops until the pause ends or Lync is opened.
+        if (LinkPause.paused(this) || (!app.wallhop.core.Features.on(this, app.wallhop.core.Features.Key.Background) && screensOpen == 0)) link.stop()
         super.onDestroy()
     }
 
@@ -146,10 +152,12 @@ class LinkService : Service() {
             runCatching { context.stopService(Intent(context, LinkService::class.java)) }
         }
 
-        /** Starts the service. Only call while the app is in the foreground or from an allowed broadcast. */
-        fun start(context: Context) {
-            runCatching { ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java)) }
-        }
+        /**
+         * Starts the service. Only call while the app is in the foreground or from an allowed
+         * broadcast. False when Android refused (Android 12+, from the background).
+         */
+        fun start(context: Context): Boolean =
+            runCatching { ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java)) }.isSuccess
 
         /**
          * Hands shared files to the service along with read permission, so they stay readable
@@ -195,6 +203,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Exported for the system broadcasts; ignore anything else another app might send.
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        // A pause until Lync is opened survives a restart; a timed one that ran out doesn't.
+        if (LinkPause.paused(context)) { LinkPause.afterBoot(context); return }
         if (MacStore(context).get() != null && app.wallhop.core.Features.on(context, app.wallhop.core.Features.Key.Background)) LinkService.start(context)
     }
 }
@@ -224,6 +234,92 @@ class TransferActionReceiver : BroadcastReceiver() {
                             .putExtra(Notifications.EXTRA_PICK, true))
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Pause from the "Connection to your Mac" notification: stops Lync (no link, no notification)
+ * for an hour or until Lync is opened. Starting the service again, from any Lync screen, the
+ * share sheet, the widget or the hour ending, clears it.
+ */
+object LinkPause {
+    const val ACTION_PAUSE_HOUR = "app.wallhop.PAUSE_HOUR"
+    const val ACTION_PAUSE_UNTIL_OPEN = "app.wallhop.PAUSE_UNTIL_OPEN"
+    const val ACTION_RESUME = "app.wallhop.RESUME"
+    const val ACTION_SWIPED = "app.wallhop.LINK_NOTIFICATION_SWIPED"
+    private const val HOUR = 60 * 60_000L
+    private const val PREFS = "service"
+    private const val KEY = "paused_until"
+
+    /** The notification was swiped away; this process doesn't post it again on changes. */
+    @Volatile var swiped = false
+
+    fun paused(context: Context): Boolean =
+        prefs(context).getLong(KEY, 0L) > System.currentTimeMillis()
+
+    fun clear(context: Context) {
+        swiped = false
+        if (prefs(context).getLong(KEY, 0L) == 0L) return
+        prefs(context).edit().remove(KEY).apply()
+        alarms(context)?.cancel(intent(context, ACTION_RESUME, 24))
+        Notifications.cancelPauseOver(context)
+    }
+
+    fun intent(context: Context, action: String, code: Int): android.app.PendingIntent = android.app.PendingIntent.getBroadcast(
+        context, code, Intent(context, LinkPauseReceiver::class.java).setAction(action),
+        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    internal fun pause(context: Context, untilOpen: Boolean) {
+        val resume = intent(context, ACTION_RESUME, 24)
+        alarms(context)?.cancel(resume)
+        val until = if (untilOpen) Long.MAX_VALUE else System.currentTimeMillis() + HOUR
+        prefs(context).edit().putLong(KEY, until).apply()
+        // Inexact is fine: a few minutes either way doesn't matter for a pause.
+        if (!untilOpen) alarms(context)?.setAndAllowWhileIdle(
+            android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + HOUR, resume,
+        )
+        // Sends waiting for the Mac are dropped (the service that reports them stops), and say so by going away.
+        val link = LinkManager.get(context)
+        link.transfers.value.filter { TransferQueue.active(it) }.forEach { link.cancelTransfer(it.id) }
+        Notifications.transferProgress(context, null, null, 0)
+        LinkService.stop(context)
+        link.stop()
+    }
+
+    /** After a restart: the hour's alarm is gone, so set it again for what's left. */
+    internal fun afterBoot(context: Context) {
+        val until = prefs(context).getLong(KEY, 0L)
+        if (until == 0L || until == Long.MAX_VALUE || until <= System.currentTimeMillis()) return
+        alarms(context)?.setAndAllowWhileIdle(
+            android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            android.os.SystemClock.elapsedRealtime() + (until - System.currentTimeMillis()),
+            intent(context, ACTION_RESUME, 24),
+        )
+    }
+
+    private fun alarms(context: Context) = context.getSystemService(android.app.AlarmManager::class.java)
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
+
+/** Pause, the hour ending, and the notification being swiped away. */
+class LinkPauseReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            LinkPause.ACTION_PAUSE_HOUR -> LinkPause.pause(context, untilOpen = false)
+            LinkPause.ACTION_PAUSE_UNTIL_OPEN -> LinkPause.pause(context, untilOpen = true)
+            LinkPause.ACTION_SWIPED -> LinkPause.swiped = true
+            LinkPause.ACTION_RESUME -> {
+                // Only if it's still the timed pause (opening Lync may have ended it already).
+                val stillPaused = context.getSharedPreferences("service", Context.MODE_PRIVATE).getLong("paused_until", 0L)
+                if (stillPaused == 0L || stillPaused == Long.MAX_VALUE) return
+                context.getSharedPreferences("service", Context.MODE_PRIVATE).edit().remove("paused_until").apply()
+                val background = app.wallhop.core.Features.on(context, app.wallhop.core.Features.Key.Background)
+                if (MacStore(context).get() == null || !background) return
+                // Android 12+ may not let Lync start from the background: then say so, and a tap reconnects.
+                if (!LinkService.start(context)) Notifications.pauseOver(context, MacStore(context).get()?.name)
             }
         }
     }
