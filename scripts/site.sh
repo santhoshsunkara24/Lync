@@ -20,7 +20,15 @@ cp -R docs/assets docs/licenses docs/vectors "$OUT/"
 # Every DMG built so far, and the newest as Lync.dmg.
 latest=""
 for dmg in $(ls mac/build/Lync-*.dmg 2>/dev/null | sort -V); do cp "$dmg" "$OUT/download/"; latest="$dmg"; done
-[ -n "$latest" ] && cp "$latest" "$OUT/download/Lync.dmg" || echo "No DMG in mac/build/: the site goes up without one." >&2
+# None built here: the released one from GitHub (the version the update feed offers), so a deploy
+# never goes up without the Mac download.
+if [ -z "$latest" ]; then
+  V=$(sed -n 's:.*<sparkle\:shortVersionString>\([^<]*\)</sparkle\:shortVersionString>.*:\1:p' docs/appcast.xml | head -1)
+  if [ -n "$V" ] && curl -sfL -o "$OUT/download/Lync-$V.dmg" "https://github.com/santhoshsunkara24/Lync/releases/download/mac-v$V/Lync-$V.dmg"; then
+    latest="$OUT/download/Lync-$V.dmg"
+  fi
+fi
+if [ -n "$latest" ]; then cp "$latest" "$OUT/download/Lync.dmg"; else echo "No DMG found: stopping, so the site's download doesn't break." >&2; exit 1; fi
 
 # The privacy policy as a page of its own, in the site's fonts and colours.
 BODY=$(npx -y marked@15.0.12 --gfm < docs/PRIVACY.md)

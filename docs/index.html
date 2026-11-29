@@ -93,6 +93,8 @@
   .hero .lead { margin-top: 24px; font-size: clamp(18px, 2vw, 21px); line-height: 1.55; color: var(--soft); max-width: 600px; text-wrap: balance; }
   .ctas { display: flex; gap: 12px; margin-top: 36px; flex-wrap: wrap; justify-content: center; }
   .cta-meta { margin-top: 16px; color: var(--faint); font-size: 14px; }
+  .cta-help { margin: 8px auto 0; max-width: 560px; color: var(--soft); font-size: 14px; line-height: 1.5; }
+  .cta-help b { color: inherit; font-weight: 600; }
 
   /* The hero screen: the top of a Mac's display, with the notch and Lync's cards coming out of it. */
   .stage { position: relative; width: min(1040px, 100%); margin-top: 64px; }
@@ -347,6 +349,7 @@
       <a class="btn btn-quiet dmg" href="download/Lync.dmg"><span class="i" style="--u:url(assets/icons/arrow.down.circle.fill.svg)"></span>Download for Mac</a>
     </div>
     <p class="cta-meta">Free · Android 10 or later · macOS 14 or later</p>
+    <p class="cta-help"><b>First time on the Mac?</b> Drag Lync into Applications and open it. macOS will say it can't check it: click <b>Done</b>, then go to <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>. Only once.</p>
 
     <div class="stage" aria-label="Lync on a Mac, in the notch or the menu bar">
       <div class="screen mode-notch" id="screen">
@@ -602,7 +605,7 @@
         <details><summary>Which phones and Macs does it work with?</summary><p>Any phone with Android 10 or later, and any Mac with macOS 14 or later. On a Mac without a notch, Lync lives in the menu bar.</p></details>
         <details><summary>Do they need to be on the same Wi‑Fi?</summary><p>For everything, yes. When they aren't, codes, calls and notifications still arrive over Bluetooth while the phone is near the Mac. Files wait until you're back on the same Wi‑Fi.</p></details>
         <details><summary>I already use an app in my notch.</summary><p>Keep it. In Lync's settings on the Mac, choose Menu bar and Lync moves there. Everything works the same.</p></details>
-        <details><summary>Why does macOS say it can't check Lync?</summary><p>Lync is free and isn't sold through Apple, so macOS asks you to confirm the first time. Open System Settings › Privacy &amp; Security and click Open Anyway. You only do this once; updates install without it.</p></details>
+        <details><summary>Why does macOS say it can't check Lync?</summary><p>Lync is free and isn't signed through a paid Apple developer account, so macOS asks you to confirm it the first time. 1. Open <b>Lync.dmg</b> and drag Lync into <b>Applications</b>. 2. Open Lync from Applications. When macOS says it can't check it, click <b>Done</b> (not Move to Trash). 3. Open <b>System Settings › Privacy &amp; Security</b>, scroll down to Security and click <b>Open Anyway</b> next to Lync, then <b>Open</b>. You only do this once; updates install without it. Lync is open source, so you can read every line on GitHub.</p></details>
         <details><summary>Can I choose what Lync shares?</summary><p>Yes. Codes, calls, texts and notifications each have their own switch on the phone, and for notifications you pick the apps. For codes, only the code and who sent it are shared, never the message.</p></details>
         <details><summary>Will it drain my battery?</summary><p>Lync stays connected quietly in the background and only sends something when there's something to send. Bluetooth is used only when Wi‑Fi can't reach your Mac, and stops as soon as it can.</p></details>
         <details><summary>How do I update it?</summary><p>The phone app updates from Google Play. The Mac app checks once a day and installs new versions in one click. You never download it again.</p></details>
