@@ -122,7 +122,8 @@ object Notifications {
             .setDeleteIntent(LinkPause.intent(context, LinkPause.ACTION_SWIPED, 20))
         // Three buttons at most, chosen per state (below), so none is cut off.
         val actions = mutableListOf<NotificationCompat.Action>()
-        val fix = if (state is LinkState.Forgotten) app.wallhop.core.Fix.PairAgain else (serious ?: phoneProblem)?.fix
+        // Over Bluetooth things still work, so no Wi‑Fi button (Android shows three buttons at most).
+        val fix = if (state is LinkState.Forgotten) app.wallhop.core.Fix.PairAgain else (serious ?: phoneProblem.takeUnless { bluetooth })?.fix
         when (fix) {
             app.wallhop.core.Fix.PairAgain -> actions += NotificationCompat.Action(0, fix.label, PendingIntent.getActivity(
                 context, 13,
