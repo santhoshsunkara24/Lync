@@ -636,7 +636,7 @@ private fun AwayCard(macName: String, bluetooth: Boolean, reason: app.wallhop.co
                     Text(problem.action, style = Body, color = Color.White.copy(alpha = 0.78f), modifier = Modifier.padding(top = Space.xxs))
                 }
             } else {
-                val checks = if (bluetooth) listOf("Codes, calls and notifications go across", "Files and text wait for the same Wi‑Fi")
+                val checks = if (bluetooth) listOf("Codes, calls, notifications and text go across", "Photos and files wait for the same Wi‑Fi")
                     else listOf("Mac awake and Lync open", "Same Wi‑Fi as this phone")
                 checks.forEach { check ->
                     Row(Modifier.padding(vertical = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
@@ -1150,7 +1150,7 @@ fun MacDetails(
                     else -> "Status"
                 },
                 subtitle = when {
-                    overBluetooth -> "Codes, calls and notifications go across. Files and text wait for the same Wi‑Fi."
+                    overBluetooth -> "Codes, calls, notifications and text go across. Photos and files wait for the same Wi‑Fi."
                     away != null -> away.action
                     else -> null
                 },

@@ -633,7 +633,10 @@ private fun Tabs(
         overlays.toast("Trying to reach ${currentMacName}…")
         scope.launch {
             val outcome = try { link.retryNow() } finally { retrying = false }
-            if (outcome is LinkState.Connected) {
+            if (outcome !is LinkState.Connected && link.bluetooth.value) {
+                // Wi‑Fi didn't come back, but the Bluetooth backup is up: text still goes.
+                overlays.toast("Connected over Bluetooth", WIcons.CheckCircle, currentColors.green)
+            } else if (outcome is LinkState.Connected) {
                 // No buzz here: the link's own click plays as it catches.
                 overlays.toast("Connected to ${outcome.macName}", WIcons.CheckCircle, currentColors.green)
             } else {

@@ -521,8 +521,8 @@ class LinkManager private constructor(private val context: Context) {
     }
 
     /**
-     * Why something can't go to the Mac right now, or null while the Wi‑Fi link is up. Text and
-     * [files] need Wi‑Fi, so a Bluetooth-only link says so.
+     * Why something can't go to the Mac right now, or null when it can: the Wi‑Fi link is up, or
+     * for text the Bluetooth link is. [files] need Wi‑Fi, so a Bluetooth-only link says so.
      */
     fun reachProblem(files: Boolean = false): Problem? {
         if (session?.closed == false) return null
@@ -530,8 +530,16 @@ class LinkManager private constructor(private val context: Context) {
             is LinkState.Connected -> null
             is LinkState.Forgotten -> Problems.FORGOTTEN
             is LinkState.Searching -> when {
-                _bluetooth.value -> if (files) Problems.FILES_NEED_WIFI else Problems.TEXT_NEEDS_WIFI
-                else -> Problems.away(s.reason ?: awayReason(s.macName))
+                // Text and links go over the Bluetooth link (up to BLUETOOTH_MESSAGE_BYTES); files can't.
+                _bluetooth.value -> if (files) Problems.FILES_NEED_WIFI else null
+                else -> {
+                    val reason = s.reason ?: awayReason(s.macName)
+                    // Text goes over Bluetooth too: off Wi‑Fi with the backup on and the phone's
+                    // radio on, the Mac is asleep or out of range, not just "not on Wi‑Fi".
+                    val offWifi = reason == Away.NotOnWifi || reason == Away.NoWifi
+                    if (!files && offWifi && !_bluetoothBackupOff.value && !ble.radioOff.value) Problems.MAC_OUT_OF_REACH
+                    else Problems.away(reason)
+                }
             }
             else -> Problems.NOT_PAIRED
         }
@@ -1110,7 +1118,7 @@ class LinkManager private constructor(private val context: Context) {
             val fresh = System.currentTimeMillis() - 5 * 60_000
             for ((address, body, date) in found.sortedBy { it.third }) {
                 if (date < fresh) continue
-                app.wallhop.otp.OtpExtractor.extract(body)?.let { sendOtp(it, address, "SMS") }
+                app.wallhop.otp.OtpExtractor.extract(body, address)?.let { sendOtp(it, address, "SMS") }
             }
         }
     }

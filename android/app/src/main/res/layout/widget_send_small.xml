@@ -38,6 +38,15 @@
             android:layout_marginTop="2dp"
             android:adjustViewBounds="true"
             android:importantForAccessibility="no" />
+        <ProgressBar
+            android:id="@+id/widget_send_bar"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="6dp"
+            android:max="100"
+            android:progressDrawable="@drawable/widget_progress"
+            android:importantForAccessibility="no" />
         <!-- While the Mac can't be reached: stop waiting and drop this send. -->
         <FrameLayout
             android:id="@+id/widget_send_cancel"

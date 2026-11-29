@@ -133,10 +133,10 @@ class MacWidget : AppWidgetProvider() {
     }
 }
 
-/** A send as the widget shows it; the percentage in steps of 5, so it doesn't redraw for every chunk. */
+/** A send as the widget shows it; whole percents, so the bar fills smoothly without a redraw for every chunk. */
 private data class WidgetSend(val id: String, val phase: TransferPhase, val title: String, val percent: Int, val total: Long) {
     companion object {
-        fun of(t: TransferState) = WidgetSend(t.id, t.phase, LinkManager.summary(t.items), (t.progress * 20).toInt() * 5, t.totalBytes)
+        fun of(t: TransferState) = WidgetSend(t.id, t.phase, LinkManager.summary(t.items), (t.progress * 100).toInt().coerceIn(0, 100), t.totalBytes)
     }
 }
 
@@ -312,6 +312,10 @@ private class Look(private val context: Context, state: LinkState, info: MacInfo
             setImageViewBitmap(R.id.widget_send_title, text(send.title, R.font.figtree, 14f, bright, 600, maxWidthDp = 90f))
             setImageViewBitmap(R.id.widget_send_status, text(status, R.font.galindo, 18f, bright))
         }
+        // The bar fills as the files go across, and stays full for "On your Mac".
+        val barShown = send.phase == TransferPhase.Sending || send.phase == TransferPhase.Done
+        setViewVisibility(R.id.widget_send_bar, if (barShown) View.VISIBLE else View.GONE)
+        if (barShown) setProgressBar(R.id.widget_send_bar, 100, if (send.phase == TransferPhase.Done) 100 else send.percent, false)
         // Off Wi‑Fi a send can wait a long time (or stall): Cancel drops it, as on the notification.
         val cancellable = send.phase == TransferPhase.Waiting || send.phase == TransferPhase.Sending
         setViewVisibility(R.id.widget_send_cancel, if (cancellable) View.VISIBLE else View.GONE)
