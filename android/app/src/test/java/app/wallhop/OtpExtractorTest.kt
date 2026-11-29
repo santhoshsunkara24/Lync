@@ -126,4 +126,28 @@ class OtpExtractorTest {
     @Test fun pinIs() = assertCode("4821", "Your login PIN is 4821. -ICICI Bank")
 
     @Test fun passwordIs() = assertCode("739104", "Your temporary password is 739104")
+
+    // Promotions: never copied.
+    @Test fun promoRupeesOff() = assertNoCode("Use code FLAT200 to get ₹200 off on your first order. T&C apply.")
+    @Test fun promoApplyCode() = assertNoCode("Mega Sale is live! Apply code WELCOME50 at checkout. Shop now: myntra.com")
+    @Test fun promoNumericCodeRs() = assertNoCode("Flat Rs 500 off on orders above Rs 1999. Use code 7788 today only!")
+    @Test fun promoCashbackCode() = assertNoCode("Get 10% cashback with code PAY10. Valid till Sunday.")
+    @Test fun promoDealOfTheDay() = assertNoCode("Deal of the day: code 482913 unlocks free delivery. Order now!")
+    @Test fun promoSenderIndia() = assertNull(OtpExtractor.extract("Your code 482913 is ready to use on your next visit", "VM-MYNTRA-P"))
+
+    // Real codes next to promo words still go across.
+    @Test fun otpWithCashbackFooter() = assertCode(
+        "482913",
+        "482913 is your OTP to log in. Do not share it. Get 10% cashback on your next order!",
+    )
+    @Test fun verificationThenCoupon() = assertCode(
+        "123456",
+        "Your verification code is 123456. Use code SAVE10 for 10% off your next order.",
+    )
+    @Test fun transactionalSenderIndia() = assertEquals(
+        "839201", OtpExtractor.extract("839201 is your OTP for login. Valid for 10 mins. Do not share.", "AX-HDFCBK-T"),
+    )
+    @Test fun promoSenderWithoutSuffixStillWorks() = assertEquals(
+        "839201", OtpExtractor.extract("839201 is your OTP for login. Do not share.", "AX-HDFCBK"),
+    )
 }

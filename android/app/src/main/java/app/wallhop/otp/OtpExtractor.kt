@@ -12,6 +12,11 @@ import kotlin.math.abs
  * URL like ".../for-rs-50000/..." is not a code), as are amounts, card or account endings, order
  * and booking numbers, promo codes, phone numbers and dates; the number has to sit close to the
  * code word, and the closest one wins, with a preference for 6 digits.
+ *
+ * Promotions are skipped: a message that sells something ("₹200 off", "use code SAVE30", "T&C
+ * apply") and never says it's a code (OTP, verification, sign in, do not share), a number right
+ * after "use code"/"apply code", and in India any SMS from a promotional sender (TRAI headers
+ * ending in -P, like VM-MYNTRA-P).
  */
 object OtpExtractor {
 
@@ -59,7 +64,19 @@ object OtpExtractor {
     private val amountBefore = Regex("""(?<![\p{L}])(?:rs\.?|inr|₹|\$|usd|eur|€|£|gbp|amt|amount|bal|balance)\s*[:-]?\s*$""", RegexOption.IGNORE_CASE)
     private val accountBefore = Regex("""(?<![\p{L}])(?:a/c|acct|account|card|ending|ending in|xx+|\*+|x+|no\.?|number|ref|ref\.? no|order|order id|txn|id|booking|booking id|pnr|ticket|tracking|awb|invoice|bill)\s*[:#]?\s*$""", RegexOption.IGNORE_CASE)
     /** "Use code 4521 for 20% off": a promo code, not a sign-in code. */
-    private val promoNear = Regex("""coupon|promo|voucher|% off|cashback|discount|offer""", RegexOption.IGNORE_CASE)
+    private val promoNear = Regex(
+        """coupon|promo|voucher|%\s?off|(?:rs\.?|inr|₹|\$)\s?\d[\d,]*\s?off|\bflat\s|cashback|discount|offer|\bsale\b|\bdeals?\b|shop now|order now|t\s?&\s?c|\btnc\b|apply code|use code""",
+        RegexOption.IGNORE_CASE,
+    )
+    /** Says it really is a code: with this, promo words elsewhere in the message don't matter. */
+    private val codeIntent = Regex(
+        """otp|one[ -]?time|verif|passcode|password|log ?in|sign ?in|2fa|two[- ]factor|authenticat|<#>|do not share|don'?t share|never share|security code|login code|验证码|驗證碼|認証|인증|ओटीपी|सत्यापन""",
+        RegexOption.IGNORE_CASE,
+    )
+    /** "Use code 4521", "apply code SAVE30": how shops word a coupon, not a sign-in code. */
+    private val promoBefore = Regex("""(?:use|apply|redeem|with|coupon|promo|voucher)\s+(?:the\s+)?code\s*[:-]?\s*$""", RegexOption.IGNORE_CASE)
+    /** India's promotional SMS headers end in -P (TRAI); codes come from -T (transactional) or -S (service). */
+    private val promoSender = Regex("""-P$""", RegexOption.IGNORE_CASE)
     /** How far (in characters) a number may be from the code word and still count. */
     private const val NEAR = 60
     /**
@@ -72,8 +89,12 @@ object OtpExtractor {
     private val strongBefore = Regex("""(?:otp|code|pin|passcode|password|is|:|：)\s*(?:is)?\s*:?\s*$""", RegexOption.IGNORE_CASE)
     private val strongAfter = Regex("""^\s*(?:is your|is the|is ur|as your|為|为|は|은|는|là)""", RegexOption.IGNORE_CASE)
 
-    fun extract(text: String): String? {
+    /** The code in [text], or null. [sender] is the SMS sender's address, when known. */
+    fun extract(text: String, sender: String? = null): String? {
         if (text.isBlank()) return null
+        if (sender != null && promoSender.containsMatchIn(sender.trim())) return null
+        // An ad that never says it's a code (no OTP, verification, sign in…): nothing to copy.
+        if (promoNear.containsMatchIn(text) && !codeIntent.containsMatchIn(text)) return null
         // Links can't hold a code worth copying; blank them out so their numbers aren't candidates.
         val text = link.replace(text) { " ".repeat(it.value.length) }
         val lower = text.lowercase()
@@ -100,7 +121,8 @@ object OtpExtractor {
             if (phoneRanges.any { start <= it.last && end > it.first } || phoneBefore.containsMatchIn(before)) continue
             if (code.length == 4 && code.toInt() in 1900..2099 && !strongBefore.containsMatchIn(before)) continue
             val around = text.substring(maxOf(0, start - 30), minOf(text.length, end + 30))
-            if (promoNear.containsMatchIn(around) && !Regex("otp|verification|passcode", RegexOption.IGNORE_CASE).containsMatchIn(around)) continue
+            if (promoNear.containsMatchIn(around) && !codeIntent.containsMatchIn(around)) continue
+            if (promoBefore.containsMatchIn(text.substring(maxOf(0, start - 24), start)) && !codeIntent.containsMatchIn(around)) continue
 
             val distance = keywordPositions.minOf { position ->
                 if (position < start) start - position else abs(position - end)
@@ -124,7 +146,8 @@ object OtpExtractor {
             ?.takeIf { token ->
                 val index = text.indexOf(token)
                 keywordPositions.any { abs(it - index) < 40 } &&
-                    !promoNear.containsMatchIn(text.substring(maxOf(0, index - 40), minOf(text.length, index + token.length + 40)))
+                    !promoNear.containsMatchIn(text.substring(maxOf(0, index - 40), minOf(text.length, index + token.length + 40))) &&
+                    !promoBefore.containsMatchIn(text.substring(maxOf(0, index - 24), index))
             }
     }
 
