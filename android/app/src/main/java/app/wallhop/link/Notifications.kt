@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.wallhop.R
+import app.wallhop.core.Away
 import app.wallhop.ui.MainActivity
 
 object Notifications {
@@ -34,6 +35,7 @@ object Notifications {
     private const val FILES_SUMMARY_ID = 6
     private const val PROBLEM_NOTIFICATION_ID = 12
     private const val ASK_NOTIFICATION_ID = 13
+    private const val PAUSE_OVER_ID = 14
     /** The feature the Mac asked for ("texts"): opens its ask sheet. */
     const val EXTRA_ASK = "ask"
     const val ACTION_CANCEL_TRANSFER = "app.wallhop.CANCEL_TRANSFER"
@@ -81,52 +83,104 @@ object Notifications {
         )
     }
 
-    fun linkNotification(context: Context, state: LinkState): Notification {
-        // Why it isn't connected, once a round of attempts has failed.
-        val problem = (state as? LinkState.Searching)?.reason?.let { app.wallhop.core.Problems.away(it) }
-        val text = when (state) {
-            is LinkState.Connected -> "Connected to ${state.macName}"
-            is LinkState.Searching -> problem?.title ?: "Looking for ${state.macName}"
-            is LinkState.Pairing -> "Pairing with ${state.macName}"
+    /**
+     * The quiet "Connection to your Mac" notification Android requires while Lync runs. It stays
+     * calm when the Mac is just off or away (that's normal), and only asks for something the
+     * phone can fix: Wi‑Fi off, or the Mac forgot this phone. Pause and Hide let it go away.
+     */
+    fun linkNotification(context: Context, state: LinkState, bluetooth: Boolean = false): Notification {
+        val away = (state as? LinkState.Searching)?.reason
+        // Only the phone's own Wi‑Fi is worth a word; a Mac that's asleep or elsewhere isn't a problem.
+        val phoneProblem = away?.takeIf { it == Away.NoWifi || it == Away.NotOnWifi }?.let { app.wallhop.core.Problems.away(it) }
+        val serious = away?.takeIf { it == Away.MacReset || it == Away.KeyLocked || it == Away.VersionMismatch }
+            ?.let { app.wallhop.core.Problems.away(it) }
+        val (title, text) = when (state) {
+            is LinkState.Connected -> "Connected to ${state.macName}" to null
+            is LinkState.Searching -> when {
+                // Codes, calls and texts still go over Bluetooth.
+                bluetooth -> "Connected to ${state.macName} over Bluetooth" to "Files wait for Wi‑Fi"
+                serious != null -> serious.title to serious.action
+                phoneProblem != null -> "Waiting for ${state.macName}" to phoneProblem.title
+                else -> "Waiting for ${state.macName}" to "Connects when it’s awake and nearby"
+            }
+            is LinkState.Pairing -> "Pairing with ${state.macName}" to null
             // Keys are kept and the phone keeps trying, so this isn't "not paired".
-            is LinkState.Forgotten -> "${state.macName} doesn't recognise this phone"
-            else -> "Not paired with a Mac"
+            is LinkState.Forgotten -> "${state.macName} doesn't recognise this phone" to null
+            else -> "Not paired with a Mac" to null
         }
         val builder = NotificationCompat.Builder(context, CHANNEL_LINK)
             .setSmallIcon(R.drawable.ic_stat_wallhop)
-            .setContentTitle(text)
-            .setContentText(problem?.action)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(openApp(context))
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        // The button that helps: Pair again, or Wi‑Fi settings.
-        val fix = if (state is LinkState.Forgotten) app.wallhop.core.Fix.PairAgain else problem?.fix
+            // Swiped away (Android 13+ allows it): it stays away until Lync is opened again.
+            .setDeleteIntent(LinkPause.intent(context, LinkPause.ACTION_SWIPED, 20))
+        // Three buttons at most, chosen per state (below), so none is cut off.
+        val actions = mutableListOf<NotificationCompat.Action>()
+        // Over Bluetooth things still work, so no Wi‑Fi button (Android shows three buttons at most).
+        val fix = if (state is LinkState.Forgotten) app.wallhop.core.Fix.PairAgain else (serious ?: phoneProblem.takeUnless { bluetooth })?.fix
         when (fix) {
-            app.wallhop.core.Fix.PairAgain -> builder.addAction(0, fix.label, PendingIntent.getActivity(
+            app.wallhop.core.Fix.PairAgain -> actions += NotificationCompat.Action(0, fix.label, PendingIntent.getActivity(
                 context, 13,
                 Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(EXTRA_PAIR_AGAIN, true),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ))
             app.wallhop.core.Fix.WifiSettings -> app.wallhop.core.Open.intent(context, fix)?.let { wifi ->
-                builder.addAction(0, fix.label, PendingIntent.getActivity(
+                actions += NotificationCompat.Action(0, fix.label, PendingIntent.getActivity(
                     context, 14, wifi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
                 ))
             }
             else -> Unit
         }
-        if (state is LinkState.Connected || state is LinkState.Searching) {
+        if (state is LinkState.Connected || (state is LinkState.Searching && bluetooth)) {
             // Android only lets the app in front read the clipboard, so this opens a see-through screen for a moment.
-            val send = PendingIntent.getActivity(
+            actions += NotificationCompat.Action(0, "Send clipboard", PendingIntent.getActivity(
                 context, 7,
                 Intent(context, app.wallhop.extras.SendClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE,
-            )
-            builder.addAction(0, "Send clipboard", send)
+            ))
         }
+        // Connected, or a button to fix something: [that], Pause 1 hour, Hide. Just waiting for the Mac
+        // (the case that nagged): Pause 1 hour, Pause until opened, Hide.
+        if (state is LinkState.Connected || state is LinkState.Searching || state is LinkState.Forgotten) {
+            actions += NotificationCompat.Action(0, "Pause 1 hour", LinkPause.intent(context, LinkPause.ACTION_PAUSE_HOUR, 21))
+            if (actions.size == 1) {
+                actions += NotificationCompat.Action(0, "Pause until opened", LinkPause.intent(context, LinkPause.ACTION_PAUSE_UNTIL_OPEN, 22))
+            }
+        }
+        // Lync's page for this notification, where it can be turned off for good.
+        actions += NotificationCompat.Action(0, "Hide", PendingIntent.getActivity(
+            context, 23,
+            Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL_LINK)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        ))
+        actions.forEach(builder::addAction)
         return builder.build()
+    }
+
+    /** A timed pause ended but Android wouldn't let Lync start again from the background. */
+    fun pauseOver(context: Context, macName: String?) {
+        // Not the minimised link channel (Hide may have turned it off): this one has to be seen.
+        post(context, PAUSE_OVER_ID, NotificationCompat.Builder(context, CHANNEL_FROM_MAC)
+            .setSmallIcon(R.drawable.ic_stat_wallhop)
+            .setContentTitle("Lync is still paused")
+            .setContentText("Tap to connect to ${macName ?: "your Mac"} again")
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setSilent(true)
+            .build())
+    }
+
+    fun cancelPauseOver(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancel(PAUSE_OVER_ID) }
     }
 
     /**

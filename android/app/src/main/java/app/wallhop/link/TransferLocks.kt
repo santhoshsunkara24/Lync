@@ -2,7 +2,6 @@ package app.wallhop.link
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.PowerManager
 
 /**
@@ -13,9 +12,8 @@ import android.os.PowerManager
 internal class TransferLocks(context: Context) {
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
         ?.createWifiLock(
-            // Low latency is the full-speed lock from Android 10; high-perf before it.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-            else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+            // Low latency is the full-speed lock (Android 10+, which is Lync's minimum).
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
             "Lync:transfer",
         )?.apply { setReferenceCounted(false) }
     private val cpu = context.applicationContext.getSystemService(PowerManager::class.java)

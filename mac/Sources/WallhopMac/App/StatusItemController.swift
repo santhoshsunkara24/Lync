@@ -70,12 +70,9 @@ final class StatusItemController: NSObject {
         guard let window = item.button?.window, window.isVisible else { return nil }
         let frame = window.frame
         guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) else { return nil }
-        if screen.safeAreaInsets.top > 0,
-           let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-            let notch = NSRect(x: screen.frame.minX + left.width, y: frame.minY,
-                               width: screen.frame.width - left.width - right.width, height: frame.height)
-            if notch.intersects(frame) { return nil }
-        }
+        // Behind the notch: only its width matters, at the icon's height.
+        if let notch = screen.notchRect,
+           NSRect(x: notch.minX, y: frame.minY, width: notch.width, height: frame.height).intersects(frame) { return nil }
         return frame
     }
 

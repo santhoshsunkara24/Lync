@@ -47,6 +47,42 @@
                 android:layout_marginTop="4dp"
                 android:adjustViewBounds="true"
                 android:importantForAccessibility="no" />
+            <ProgressBar
+                android:id="@+id/widget_send_bar"
+                style="@android:style/Widget.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:layout_marginTop="8dp"
+                android:max="100"
+                android:progressDrawable="@drawable/widget_progress"
+                android:importantForAccessibility="no" />
+            <!-- While the Mac can't be reached: stop waiting and drop this send. -->
+            <FrameLayout
+                android:id="@+id/widget_send_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginTop="8dp"
+                android:visibility="gone"
+                android:contentDescription="Cancel sending">
+
+                <ImageView
+                    android:id="@+id/widget_send_cancel_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_pill" />
+
+                <ImageView
+                    android:id="@+id/widget_send_cancel_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:adjustViewBounds="true"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
         </LinearLayout>
         <ViewFlipper
             android:id="@+id/widget_liftoff"

@@ -554,16 +554,6 @@ final class LinkServer {
         case "ping":
             connection.send(Message("pong"))
 
-        case "text":
-            emit(.text(message.bodyText, from: phone))
-            ack(message, on: connection)
-
-        case "otp":
-            if let code = message.string("code"), !code.isEmpty {
-                emit(.otp(code: code, sender: message.string("sender") ?? "", app: message.string("app") ?? ""))
-            }
-            ack(message, on: connection)
-
         case "status":
             emit(.status(battery: message.int("battery") ?? -1, charging: message.bool("charging") ?? false))
 
@@ -631,20 +621,9 @@ final class LinkServer {
                 emit(.media(nil, art: nil, newTrack: true))
             }
 
-        case "call":
-            if let call = Self.call(from: message) { emit(.call(call)) }
-
         case "sms_result":
             if let id = message.string("id"), let pending = pendingResults.removeValue(forKey: id) {
                 pending.callback(.reply(message))
-            }
-
-        case "open_url":
-            if let raw = message.string("url"), let url = URL(string: raw),
-               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-                DispatchQueue.main.async { NSWorkspace.shared.open(url) }
-                emit(.linkOpened(url))
-                ack(message, on: connection)
             }
 
         case "theme":
@@ -657,14 +636,6 @@ final class LinkServer {
         case "sms_changed":
             emit(.smsChanged)
 
-        case "notif_removed":
-            if let key = message.string("key") { emit(.notificationRemoved(key: key)) }
-
-        case "ack":
-            if let id = message.string("id"), let pending = pendingAcks.removeValue(forKey: id) {
-                pending.callback(Self.ackResult(message))
-            }
-
         case "forget":
             // Forget on the phone, sent over this authenticated session just before it
             // disconnects: drop the pairing here too, like Forget in Settings.
@@ -674,16 +645,51 @@ final class LinkServer {
             // And its Bluetooth link, if that was up as well.
             bluetooth.disconnect(publicKey: phone.publicKey)
 
-        case "ring":
-            if message.string("action") == "stopped" { emit(.ringStopped) }
+        default:
+            // Codes, calls, text, links, ring and acks: the same over Bluetooth (handleShared).
+            // Unknown types are ignored so newer phones keep working.
+            _ = handleShared(message, from: phone) { connection.send($0) }
+        }
+    }
 
+    /// Messages from the phone that work the same over Wi‑Fi and Bluetooth. `reply` sends the ack
+    /// back the way the message came. Returns false for anything else.
+    private func handleShared(_ message: Message, from phone: PairedPhone, reply: (Message) -> Void) -> Bool {
+        func ok() { if let id = message.string("id") { reply(Message("ack", ["id": id, "ok": true])) } }
+        switch message.type {
+        case "otp":
+            if let code = message.string("code"), !code.isEmpty {
+                emit(.otp(code: code, sender: message.string("sender") ?? "", app: message.string("app") ?? ""))
+            }
+            ok()
+        case "call":
+            if let call = Self.call(from: message) { emit(.call(call)) }
+        case "notif_removed":
+            if let key = message.string("key") { emit(.notificationRemoved(key: key)) }
+        case "text":
+            emit(.text(message.bodyText, from: phone))
+            ok()
+        case "open_url":
+            if let raw = message.string("url"), let url = URL(string: raw),
+               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+                DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+                emit(.linkOpened(url))
+                ok()
+            }
         case "companion_beacon":
             // The phone is about to link Lync to this Mac as its companion (Android 17 codes).
             beacon.show()
-
+        case "ring":
+            if message.string("action") == "stopped" { emit(.ringStopped) }
+        case "ack":
+            // Answers to what this Mac asked (texts, links, call buttons, replies).
+            if let id = message.string("id"), let pending = pendingAcks.removeValue(forKey: id) {
+                pending.callback(Self.ackResult(message))
+            }
         default:
-            break // Unknown types are ignored so newer phones keep working.
+            return false
         }
+        return true
     }
 
     private static func notification(from message: Message) -> PhoneNotification? {
@@ -710,45 +716,16 @@ final class LinkServer {
     private func handleBluetooth(_ message: Message, from phone: PairedPhone) {
         if Self.debugLog { NSLog("Lync: ← (Bluetooth) \(message.type)") }
         switch message.type {
-        case "otp":
-            if let code = message.string("code"), !code.isEmpty {
-                emit(.otp(code: code, sender: message.string("sender") ?? "", app: message.string("app") ?? ""))
-            }
-            if let id = message.string("id") { bluetooth.send(Message("ack", ["id": id, "ok": true])) }
-        case "call":
-            if let call = Self.call(from: message) { emit(.call(call)) }
         case "notif":
             // No icon over Bluetooth; the Mac uses one it already has.
             if let notification = Self.notification(from: message) { emit(.notification(notification, icon: nil)) }
-        case "notif_removed":
-            if let key = message.string("key") { emit(.notificationRemoved(key: key)) }
-        case "text":
-            // Text and clipboard from the phone, off Wi‑Fi: the same as over Wi‑Fi.
-            emit(.text(message.bodyText, from: phone))
-            if let id = message.string("id") { bluetooth.send(Message("ack", ["id": id, "ok": true])) }
-        case "open_url":
-            if let raw = message.string("url"), let url = URL(string: raw),
-               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-                DispatchQueue.main.async { NSWorkspace.shared.open(url) }
-                emit(.linkOpened(url))
-                if let id = message.string("id") { bluetooth.send(Message("ack", ["id": id, "ok": true])) }
-            }
-        case "companion_beacon":
-            beacon.show()
-        case "ring":
-            if message.string("action") == "stopped" { emit(.ringStopped) }
         case "forget":
             // Forget on the phone while only Bluetooth reached us: drop the pairing, as over Wi-Fi.
             paired.remove(id: phone.id)
             bluetooth.disconnect(publicKey: phone.publicKey)
             emit(.forgotten(phone))
-        case "ack":
-            // Call buttons answered over Bluetooth.
-            if let id = message.string("id"), let pending = pendingAcks.removeValue(forKey: id) {
-                pending.callback(Self.ackResult(message))
-            }
         default:
-            break
+            _ = handleShared(message, from: phone) { bluetooth.send($0) }
         }
     }
 
@@ -877,7 +854,16 @@ final class LinkServer {
 
     /// Clears a notification on the phone. `completion` (main thread): whether it was sent.
     func dismissNotification(key: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        send(Message("notif_dismiss", ["key": key]), completion: completion)
+        let message = Message("notif_dismiss", ["key": key])
+        queue.async {
+            // Off Wi‑Fi the notification came over Bluetooth: clear it on the phone the same way.
+            if self.active == nil, self.bluetoothUp {
+                let sent = self.bluetooth.send(message)
+                DispatchQueue.main.async { completion(sent) }
+                return
+            }
+            self.send(message, completion: completion)
+        }
     }
 
     /// Streams files to the connected phone. Check they can be read first (`FileAccess`): the
@@ -953,11 +939,6 @@ final class LinkServer {
         queue.asyncAfter(deadline: .now() + timeout) {
             if let pending = self.pendingAcks.removeValue(forKey: id) { pending.callback(.timedOut) }
         }
-    }
-
-    private func ack(_ message: Message, on connection: PhoneConnection) {
-        guard let id = message.string("id") else { return }
-        connection.send(Message("ack", ["id": id, "ok": true]))
     }
 
     private func emit(_ event: LinkEvent) {

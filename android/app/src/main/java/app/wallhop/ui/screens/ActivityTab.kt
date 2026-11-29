@@ -3,13 +3,10 @@ package app.wallhop.ui.screens
 import app.wallhop.ui.design.tappable
 import app.wallhop.ui.design.pressScale
 import app.wallhop.ui.design.capsule
-import androidx.compose.material3.Icon
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,7 +67,6 @@ import app.wallhop.ui.design.staggerIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import app.wallhop.ui.design.Springs
 import app.wallhop.ui.design.Type
 import app.wallhop.ui.design.Wallhop
 import app.wallhop.ui.design.rememberHaptics

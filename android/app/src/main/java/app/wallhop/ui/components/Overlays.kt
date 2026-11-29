@@ -1,6 +1,5 @@
 package app.wallhop.ui.components
 
-import app.wallhop.ui.design.pressDim
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -98,7 +97,6 @@ import app.wallhop.ui.design.rounded
 import app.wallhop.ui.design.tappable
 import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // Sheets, menus, alerts, action sheets and toasts. See docs/DESIGN.md §4.2 (materialization),

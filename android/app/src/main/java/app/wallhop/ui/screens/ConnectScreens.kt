@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.wallhop.link.DiscoveredMac
-import app.wallhop.link.LinkManager
 import app.wallhop.link.LinkState
 import app.wallhop.ui.components.ActivityIndicator
 import app.wallhop.ui.components.AlertAction

@@ -38,7 +38,6 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.random.Random
 
 /*
  * Liftoff: Lync's link taking off while files go across, shared with the Mac.

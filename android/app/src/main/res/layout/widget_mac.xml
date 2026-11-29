@@ -213,6 +213,35 @@
                         android:scaleType="fitStart" />
                 </LinearLayout>
             </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="8dp"
+                android:layout_height="match_parent" />
+
+            <!-- The clipboard's text to the Mac: opens SendClipboardActivity, since only the app in front can read it. -->
+            <FrameLayout
+                android:id="@+id/widget_clipboard"
+                android:layout_width="44dp"
+                android:layout_height="match_parent"
+                android:contentDescription="Send clipboard to your Mac">
+
+                <ImageView
+                    android:id="@+id/widget_clipboard_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_pill"
+                    android:tint="#FF557F69" />
+
+                <ImageView
+                    android:id="@+id/widget_clipboard_icon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget_clipboard" />
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

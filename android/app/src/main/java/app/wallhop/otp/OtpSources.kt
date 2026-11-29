@@ -31,9 +31,9 @@ class SmsReceiver : BroadcastReceiver() {
         if (messages.isEmpty()) return why("no messages")
 
         val body = messages.joinToString("") { it.displayMessageBody.orEmpty() }
-        val code = OtpExtractor.extract(body) ?: return why("no code in the text")
-        why("code found, sending")
         val sender = messages.first().displayOriginatingAddress.orEmpty()
+        val code = OtpExtractor.extract(body, sender) ?: return why("no code in the text")
+        why("code found, sending")
 
         // Keep the process alive long enough to reconnect and deliver.
         val pending = goAsync()

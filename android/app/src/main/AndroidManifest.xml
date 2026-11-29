@@ -159,6 +159,11 @@
             android:name=".link.TransferActionReceiver"
             android:exported="false" />
 
+        <!-- Pause from the "Connection to your Mac" notification, and its hour ending. -->
+        <receiver
+            android:name=".link.LinkPauseReceiver"
+            android:exported="false" />
+
         <service
             android:name=".link.LinkService"
             android:exported="false"

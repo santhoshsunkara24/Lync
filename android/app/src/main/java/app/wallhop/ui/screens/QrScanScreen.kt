@@ -1,6 +1,5 @@
 package app.wallhop.ui.screens
 
-import kotlinx.coroutines.delay
 
 import android.Manifest
 import android.content.pm.PackageManager

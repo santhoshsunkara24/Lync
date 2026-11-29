@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The home screen widget: the paired Mac's name, whether it's connected, its battery, and
- * Photos and Files buttons that open the picker and send. In the phone's colours, like Home.
+ * Photos, Files and Clipboard buttons that send. In the phone's colours, like Home.
  */
 class MacWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -84,12 +84,18 @@ class MacWidget : AppWidgetProvider() {
                         val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
                         build(if (width < 250) small else wide)
                     }
+                // The send face is one layout, picked by the widget's size now: a partial update
+                // can't reach into the size-picked kind (Android 12+), so the percentage wouldn't move.
+                val sendLayout = if (manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) < 250) {
+                    R.layout.widget_send_small
+                } else {
+                    R.layout.widget_send
+                }
                 when {
                     send == null -> manager.updateAppWidget(id, pickBy(R.layout.widget_mac_small, R.layout.widget_mac) { look.views(it) })
-                    partial -> runCatching {
-                        manager.partiallyUpdateAppWidget(id, pickBy(R.layout.widget_send_small, R.layout.widget_send) { look.sendWords(it, send) })
-                    }.onFailure { manager.updateAppWidget(id, pickBy(R.layout.widget_send_small, R.layout.widget_send) { look.sendViews(it, send) }) }
-                    else -> manager.updateAppWidget(id, pickBy(R.layout.widget_send_small, R.layout.widget_send) { look.sendViews(it, send) })
+                    partial -> runCatching { manager.partiallyUpdateAppWidget(id, look.sendWords(sendLayout, send)) }
+                        .onFailure { manager.updateAppWidget(id, look.sendViews(sendLayout, send)) }
+                    else -> manager.updateAppWidget(id, look.sendViews(sendLayout, send))
                 }
             }
         }
@@ -127,10 +133,10 @@ class MacWidget : AppWidgetProvider() {
     }
 }
 
-/** A send as the widget shows it; the percentage in steps of 5, so it doesn't redraw for every chunk. */
+/** A send as the widget shows it; whole percents, so the bar fills smoothly without a redraw for every chunk. */
 private data class WidgetSend(val id: String, val phase: TransferPhase, val title: String, val percent: Int, val total: Long) {
     companion object {
-        fun of(t: TransferState) = WidgetSend(t.id, t.phase, LinkManager.summary(t.items), (t.progress * 20).toInt() * 5, t.totalBytes)
+        fun of(t: TransferState) = WidgetSend(t.id, t.phase, LinkManager.summary(t.items), (t.progress * 100).toInt().coerceIn(0, 100), t.totalBytes)
     }
 }
 
@@ -200,6 +206,8 @@ private class Look(private val context: Context, state: LinkState, info: MacInfo
         setInt(R.id.widget_photos_icon, "setColorFilter", onPale)
         setInt(R.id.widget_files_bg, "setColorFilter", quiet)
         setInt(R.id.widget_files_icon, "setColorFilter", Contrast.WHITE)
+        setInt(R.id.widget_clipboard_bg, "setColorFilter", quiet)
+        setInt(R.id.widget_clipboard_icon, "setColorFilter", Contrast.WHITE)
         if (wide) {
             setImageViewBitmap(R.id.widget_photos_label, text("Photos", R.font.figtree, 14f, onPale, 600))
             setImageViewBitmap(R.id.widget_files_label, text("Files", R.font.figtree, 14f, Contrast.WHITE, 600))
@@ -244,6 +252,7 @@ private class Look(private val context: Context, state: LinkState, info: MacInfo
         // while the Mac is away, what's picked waits and goes across once it's back.
         setOnClickPendingIntent(R.id.widget_photos, if (paired) pick(WidgetPickActivity.PHOTOS) else open)
         setOnClickPendingIntent(R.id.widget_files, if (paired) pick(WidgetPickActivity.FILES) else open)
+        setOnClickPendingIntent(R.id.widget_clipboard, if (paired) sendClipboard() else open)
         setContentDescription(R.id.widget_open, buildString {
             append(shown.name ?: "Lync")
             append(if (shown.connected) ", connected" else ", not connected")
@@ -284,7 +293,7 @@ private class Look(private val context: Context, state: LinkState, info: MacInfo
         val soft = Contrast.blend(Contrast.WHITE, 0.78f, home.top.toArgb())
         val status = when (send.phase) {
             TransferPhase.Sending -> "${send.percent}%"
-            TransferPhase.Waiting -> if (wide) "Waits for your Mac" else "Waiting"
+            TransferPhase.Waiting -> if (wide) "Sends when it’s back" else "Waiting"
             TransferPhase.Done -> "On your Mac"
             TransferPhase.Failed -> "Didn’t send"
         }
@@ -302,6 +311,25 @@ private class Look(private val context: Context, state: LinkState, info: MacInfo
         } else {
             setImageViewBitmap(R.id.widget_send_title, text(send.title, R.font.figtree, 14f, bright, 600, maxWidthDp = 90f))
             setImageViewBitmap(R.id.widget_send_status, text(status, R.font.galindo, 18f, bright))
+        }
+        // The bar fills as the files go across, and stays full for "On your Mac".
+        val barShown = send.phase == TransferPhase.Sending || send.phase == TransferPhase.Done
+        setViewVisibility(R.id.widget_send_bar, if (barShown) View.VISIBLE else View.GONE)
+        if (barShown) setProgressBar(R.id.widget_send_bar, 100, if (send.phase == TransferPhase.Done) 100 else send.percent, false)
+        // Off Wi‑Fi a send can wait a long time (or stall): Cancel drops it, as on the notification.
+        val cancellable = send.phase == TransferPhase.Waiting || send.phase == TransferPhase.Sending
+        setViewVisibility(R.id.widget_send_cancel, if (cancellable) View.VISIBLE else View.GONE)
+        if (cancellable) {
+            setInt(R.id.widget_send_cancel_bg, "setColorFilter", Contrast.blend(Contrast.WHITE, 0.14f, home.top.toArgb()))
+            setImageViewBitmap(R.id.widget_send_cancel_label, text("Cancel", R.font.figtree, 13f, bright, 600))
+            setOnClickPendingIntent(R.id.widget_send_cancel, PendingIntent.getBroadcast(
+                // Its own request code: the notification's Cancel may point at another send in the queue.
+                context, 25,
+                Intent(context, app.wallhop.link.TransferActionReceiver::class.java)
+                    .setAction(app.wallhop.link.Notifications.ACTION_CANCEL_TRANSFER)
+                    .putExtra(app.wallhop.link.Notifications.EXTRA_TRANSFER, send.id),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ))
         }
         setContentDescription(R.id.widget_open, "${send.title}: " + when (send.phase) {
             TransferPhase.Sending -> "sending to your Mac, ${send.percent}%"
@@ -332,6 +360,13 @@ private class Look(private val context: Context, state: LinkState, info: MacInfo
         Canvas(bitmap).drawText(shown, 0f, -fm.ascent.toFloat(), paint)
         return bitmap
     }
+
+    /** Opens the see-through screen that reads the clipboard (only the app in front can) and sends it. */
+    private fun sendClipboard() = PendingIntent.getActivity(
+        context, 3,
+        Intent(context, app.wallhop.extras.SendClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun pick(kind: Int) = PendingIntent.getActivity(
         context, kind,

@@ -87,7 +87,6 @@ import app.wallhop.ui.components.ButtonStyle
 import app.wallhop.ui.components.LocalOverlays
 import app.wallhop.ui.components.ToastAction
 import app.wallhop.ui.components.WButton
-import app.wallhop.ui.design.Type
 import app.wallhop.ui.screens.LicencesScreen
 import app.wallhop.ui.screens.MacDetails
 import app.wallhop.ui.screens.showEntryActions
@@ -137,6 +136,8 @@ fun WallhopRoot(link: LinkManager, demo: Boolean = false) {
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         resumes++
+        // Opening Lync ends a pause from the notification.
+        app.wallhop.link.LinkPause.clear(context)
         link.start()
         onPauseOrDispose { }
     }
@@ -632,7 +633,10 @@ private fun Tabs(
         overlays.toast("Trying to reach ${currentMacName}…")
         scope.launch {
             val outcome = try { link.retryNow() } finally { retrying = false }
-            if (outcome is LinkState.Connected) {
+            if (outcome !is LinkState.Connected && link.bluetooth.value) {
+                // Wi‑Fi didn't come back, but the Bluetooth backup is up: text still goes.
+                overlays.toast("Connected over Bluetooth", WIcons.CheckCircle, currentColors.green)
+            } else if (outcome is LinkState.Connected) {
                 // No buzz here: the link's own click plays as it catches.
                 overlays.toast("Connected to ${outcome.macName}", WIcons.CheckCircle, currentColors.green)
             } else {

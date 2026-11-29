@@ -123,11 +123,15 @@ object Problems {
     /** A queued send that can't go because the Mac forgot this phone. */
     val FORGOTTEN_SEND = Problem("Your Mac forgot this phone", "Pair again, then send.", listOf(Fix.OpenLync))
     val NOT_PAIRED = Problem("No Mac paired", "Open Lync to pair.", listOf(Fix.OpenLync))
-    /** Only Bluetooth reaches the Mac, and this needs Wi‑Fi. */
-    val TEXT_NEEDS_WIFI = Problem("Text needs Wi‑Fi", "Join your Mac’s Wi‑Fi.", listOf(Fix.WifiSettings))
     /** Over Bluetooth only shorter text fits. */
     val LONG_TEXT_NEEDS_WIFI = Problem("Long text needs Wi‑Fi", "Over Bluetooth, text goes up to about 12,000 characters. Join your Mac’s Wi‑Fi to send this.", listOf(Fix.WifiSettings))
     val FILES_NEED_WIFI = Problem("Files need Wi‑Fi", "Join your Mac’s Wi‑Fi.", listOf(Fix.WifiSettings))
+    /**
+     * Off Wi‑Fi with the Bluetooth backup on, and Bluetooth didn't reach the Mac either: most
+     * likely it's asleep or too far away. Text would go over Bluetooth, so don't send the user
+     * hunting for Wi‑Fi as if that were the only way.
+     */
+    val MAC_OUT_OF_REACH = Problem("Can't reach your Mac", "It may be asleep or out of Bluetooth range. Wake it, or join its Wi‑Fi.", listOf(Fix.TryAgain, Fix.WifiSettings))
     val MAC_DIDNT_ANSWER = Problem("Mac didn't answer", "Check Lync is open on your Mac.", listOf(Fix.TryAgain))
     /** The Mac answered a text or link with ok false. */
     val MAC_REFUSED = Problem("Mac didn't take it", "Try again.", listOf(Fix.TryAgain))

@@ -152,7 +152,6 @@ object Space {
  * tiles 12, fields and inner tiles 16, cards, banners and menus 24, sheets 32.
  */
 object Radius {
-    val xs = 8.dp
     val s = 12.dp
     val m = 16.dp
     val l = 24.dp
