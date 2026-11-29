@@ -15,16 +15,17 @@ import { linear, ramp, sec, springAt } from '../film/motion';
 import { clamp, Flash, NeonWord, PhotoStack, press, Sweep, THUMBS } from '../short/Short';
 import { color, font, notch } from '../theme';
 import { BgKind, WideBackground } from './Backgrounds';
+import { light, Look, LookProvider, useLight } from '../film/look';
 
 /**
  * The wide film (1920×1080), in the short's style: fast type on the beat, the ring logo, then
  * every feature as a neon word over Lync's own cards coming out of a notch, with the phone
- * beside it when the phone is part of the story. Timed in beats of the music (135 BPM).
+ * beside it when the phone is part of the story. Timed in beats of 0.45 s: the music is 100 BPM, so every 4 beats here are 3 of its beats.
  */
 
 const W = 1920;
 const H = 1080;
-const BEAT = 60 / 135;
+const BEAT = 0.45; // 3/4 of a beat of the 100 BPM track, so every beat lands on its grid
 const b = (n: number) => n * BEAT;
 export const WIDE_SECONDS = b(140);
 
@@ -80,15 +81,17 @@ const Backdrop: React.FC<{ t: number }> = ({ t }) => {
 
 /** The top edge of a screen: a fine line of light, the screen's glow below it, the notch hanging from it. */
 const ScreenEdge: React.FC<{ draw: number; notchIn: number; fade: number; menuBar: number }> = ({ draw, notchIn, fade, menuBar }) => {
+  const isLight = useLight();
   if (draw <= 0 || fade <= 0) return null;
+  const barInk = isLight ? light.ink : color.white;
   return (
     <div style={{ position: 'absolute', inset: 0, opacity: fade }}>
-      <div style={{ position: 'absolute', left: 0, right: 0, top: LINE, height: 780, background: 'radial-gradient(55% 75% at 50% 0%, rgba(54,161,117,0.3), rgba(54,161,117,0))', opacity: draw }} />
+      {!isLight && <div style={{ position: 'absolute', left: 0, right: 0, top: LINE, height: 780, background: 'radial-gradient(55% 75% at 50% 0%, rgba(54,161,117,0.3), rgba(54,161,117,0))', opacity: draw }} />}
       {/* The menu bar, when Lync lives there: Lync's link, Wi‑Fi, battery and the time. */}
       {menuBar > 0 && (
-        <div style={{ position: 'absolute', left: 0, right: 0, top: LINE, height: notch.height * S, background: 'rgba(0,0,0,0.35)', opacity: menuBar, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 34, paddingRight: 60, fontFamily: font.body, fontSize: 26, fontWeight: 600, color: color.white }}>
+        <div style={{ position: 'absolute', left: 0, right: 0, top: LINE, height: notch.height * S, background: isLight ? 'rgba(11,15,13,0.05)' : 'rgba(0,0,0,0.35)', opacity: menuBar, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 34, paddingRight: 60, fontFamily: font.body, fontSize: 26, fontWeight: 600, color: barInk }}>
           <div style={{ position: 'absolute', left: LINK_ICON[0] - 22, top: (notch.height * S) / 2 - 22, width: 44, height: 44, display: 'grid', placeItems: 'center' }}>
-            <Icon name="link" size={30} color={color.white} />
+            <Icon name="link" size={30} color={barInk} />
           </div>
           <span style={{ opacity: 0.9 }}>82%</span>
           <span>Mon 9:41 AM</span>
@@ -101,8 +104,9 @@ const ScreenEdge: React.FC<{ draw: number; notchIn: number; fade: number; menuBa
           width: W * draw,
           top: LINE - 1,
           height: 3,
-          background: 'linear-gradient(90deg, rgba(127,227,176,0), rgba(191,255,224,0.95) 50%, rgba(127,227,176,0))',
-          boxShadow: '0 0 24px rgba(51,255,171,0.7)',
+          // Dark: a line of light. Light: the screen's dark top edge, as on a real Mac.
+          background: isLight ? 'linear-gradient(90deg, rgba(17,17,17,0), #111 12%, #111 88%, rgba(17,17,17,0))' : 'linear-gradient(90deg, rgba(127,227,176,0), rgba(191,255,224,0.95) 50%, rgba(127,227,176,0))',
+          boxShadow: isLight ? undefined : '0 0 24px rgba(51,255,171,0.7)',
         }}
       />
       <div
@@ -114,7 +118,7 @@ const ScreenEdge: React.FC<{ draw: number; notchIn: number; fade: number; menuBa
           height: notch.height * S * notchIn,
           background: '#000',
           borderRadius: `0 0 ${22 * notchIn}px ${22 * notchIn}px`,
-          boxShadow: notchIn > 0 ? '0 0 0 1.5px rgba(127,227,176,0.25)' : undefined,
+          boxShadow: notchIn > 0 && !isLight ? '0 0 0 1.5px rgba(127,227,176,0.25)' : undefined,
         }}
       />
     </div>
@@ -123,6 +127,7 @@ const ScreenEdge: React.FC<{ draw: number; notchIn: number; fade: number; menuBa
 
 /** A card growing out of the notch: from the notch's size, springing open, tilting flat. */
 const FromNotch: React.FC<{ open: number; children: React.ReactNode; width?: number }> = ({ open, children, width = 400 }) => {
+  const isLight = useLight();
   if (open <= 0.001) return null;
   return (
     <div
@@ -133,7 +138,7 @@ const FromNotch: React.FC<{ open: number; children: React.ReactNode; width?: num
         width,
         transformOrigin: '50% 0%',
         transform: `perspective(1000px) rotateX(${(1 - Math.min(1, open)) * 26}deg) scale(${(0.46 + 0.54 * open) * S}, ${(0.2 + 0.8 * open) * S})`,
-        filter: 'drop-shadow(0 14px 28px rgba(0,0,0,0.6))',
+        filter: isLight ? 'drop-shadow(0 14px 26px rgba(11,40,28,0.28))' : 'drop-shadow(0 14px 28px rgba(0,0,0,0.6))',
       }}
     >
       <NotchCard open={Math.min(1, open * 1.4)} width={width}>
@@ -242,10 +247,12 @@ const Tap: React.FC<{ t: number; at: number; p: [number, number] }> = ({ t, at, 
 };
 
 /** A small line of mint text, under the notch's card. */
-const Note: React.FC<{ text: string; show: number; y: number; x?: number }> = ({ text, show, y, x = CX }) =>
-  show > 0 ? (
-    <div style={{ position: 'absolute', left: x - 500, width: 1000, top: y, textAlign: 'center', fontFamily: font.body, fontSize: 34, fontWeight: 600, color: color.mint, opacity: show, transform: `translateY(${(1 - show) * 12}px)` }}>{text}</div>
+const Note: React.FC<{ text: string; show: number; y: number; x?: number }> = ({ text, show, y, x = CX }) => {
+  const isLight = useLight();
+  return show > 0 ? (
+    <div style={{ position: 'absolute', left: x - 500, width: 1000, top: y, textAlign: 'center', fontFamily: font.body, fontSize: 34, fontWeight: 600, color: isLight ? light.green : color.mint, opacity: show, transform: `translateY(${(1 - show) * 12}px)` }}>{text}</div>
   ) : null;
+};
 
 // ---------------------------------------------------------------------------------------------
 // Scenes
@@ -265,6 +272,7 @@ const Hook: React.FC<{ t: number }> = ({ t }) => (
  * and a glint runs across. `y` is the lockup's centre line.
  */
 const LockupReveal: React.FC<{ t: number; at: number; y: number; waves?: number[] }> = ({ t, at, y, waves = [0.04, 0.26] }) => {
+  const isLight = useLight();
   const k = t - at;
   const ICON = 150;
   const WORD = 330;
@@ -279,7 +287,7 @@ const LockupReveal: React.FC<{ t: number; at: number; y: number; waves?: number[
   return (
     <>
       {/* Bloom: a soft pool of the phone's green behind the mark. */}
-      <div style={{ position: 'absolute', left: CX - 700, top: y - 520, width: 1400, height: 1040, borderRadius: '50%', background: 'radial-gradient(closest-side, rgba(51,255,171,0.32), rgba(31,163,107,0.14) 45%, rgba(31,163,107,0))', opacity: bloom, transform: `scale(${(0.6 + 0.4 * bloom) * breathe})` }} />
+      <div style={{ position: 'absolute', left: CX - 700, top: y - 520, width: 1400, height: 1040, borderRadius: '50%', background: isLight ? 'radial-gradient(closest-side, rgba(127,227,176,0.30), rgba(127,227,176,0.10) 45%, rgba(127,227,176,0))' : 'radial-gradient(closest-side, rgba(51,255,171,0.32), rgba(31,163,107,0.14) 45%, rgba(31,163,107,0))', opacity: bloom, transform: `scale(${(0.6 + 0.4 * bloom) * breathe})` }} />
       {/* Streaks rushing in. */}
       {k > -0.4 && k < 0.1 && (
         <svg width={W} height={H} style={{ position: 'absolute', inset: 0 }} aria-hidden>
@@ -294,7 +302,7 @@ const LockupReveal: React.FC<{ t: number; at: number; y: number; waves?: number[
             const y1 = y + Math.sin(a) * d;
             const x2 = CX + Math.cos(a) * (d + len);
             const y2 = y + Math.sin(a) * (d + len);
-            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#dafbee" strokeWidth={3} strokeLinecap="round" opacity={0.85 * Math.sin(u * Math.PI)} style={{ filter: 'drop-shadow(0 0 6px #33ffab)' }} />;
+            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={isLight ? light.green : '#dafbee'} strokeWidth={3} strokeLinecap="round" opacity={0.85 * Math.sin(u * Math.PI)} style={{ filter: isLight ? undefined : 'drop-shadow(0 0 6px #33ffab)' }} />;
           })}
         </svg>
       )}
@@ -303,17 +311,17 @@ const LockupReveal: React.FC<{ t: number; at: number; y: number; waves?: number[
         const u = (k - w) / 1.2;
         if (u <= 0 || u >= 1) return null;
         const r = 80 + 1000 * (1 - Math.pow(1 - u, 3));
-        return <div key={w} style={{ position: 'absolute', left: CX - r, top: y - r, width: r * 2, height: r * 2, borderRadius: '50%', border: '2px solid rgba(218,251,238,0.9)', boxShadow: '0 0 18px rgba(51,255,171,0.7), inset 0 0 18px rgba(51,255,171,0.5)', opacity: 0.8 * Math.pow(1 - u, 1.6) }} />;
+        return <div key={w} style={{ position: 'absolute', left: CX - r, top: y - r, width: r * 2, height: r * 2, borderRadius: '50%', border: isLight ? '2px solid rgba(19,135,90,0.55)' : '2px solid rgba(218,251,238,0.9)', boxShadow: isLight ? undefined : '0 0 18px rgba(51,255,171,0.7), inset 0 0 18px rgba(51,255,171,0.5)', opacity: 0.8 * Math.pow(1 - u, 1.6) }} />;
       })}
       {/* The lockup. */}
-      <div style={{ position: 'absolute', left: iconX - ICON / 2, top: y - ICON / 2, width: ICON, height: ICON, transform: `scale(${0.3 + 0.7 * icon})`, opacity: clamp(icon * 2), filter: 'drop-shadow(0 0 30px rgba(51,255,171,0.45))' }}>
+      <div style={{ position: 'absolute', left: iconX - ICON / 2, top: y - ICON / 2, width: ICON, height: ICON, transform: `scale(${0.3 + 0.7 * icon})`, opacity: clamp(icon * 2), filter: isLight ? 'drop-shadow(0 18px 30px rgba(11,60,40,0.25))' : 'drop-shadow(0 0 30px rgba(51,255,171,0.45))' }}>
         <Img src={staticFile('lync-icon.svg')} style={{ width: ICON, height: ICON }} />
       </div>
       <div style={{ position: 'absolute', left: iconX + ICON / 2 + GAP, top: y - 95, width: WORD + 40, height: 190, overflow: 'hidden', clipPath: `inset(0 ${(1 - slide) * 100}% 0 0)` }}>
-        <div style={{ position: 'relative', fontFamily: font.display, fontSize: 150, lineHeight: '190px', color: color.white, transform: `translateX(${(1 - slide) * -120}px)`, textShadow: '0 0 40px rgba(51,255,171,0.35)', whiteSpace: 'nowrap' }}>
+        <div style={{ position: 'relative', fontFamily: font.display, fontSize: 150, lineHeight: '190px', color: isLight ? light.ink : color.white, transform: `translateX(${(1 - slide) * -120}px)`, textShadow: isLight ? undefined : '0 0 40px rgba(51,255,171,0.35)', whiteSpace: 'nowrap' }}>
           Lync
           {glint > 0 && glint < 1 && (
-            <span style={{ position: 'absolute', left: 0, top: 0, color: 'transparent', backgroundImage: `linear-gradient(105deg, transparent ${glint * 140 - 30}%, rgba(255,255,255,0.95) ${glint * 140 - 15}%, transparent ${glint * 140}%)`, WebkitBackgroundClip: 'text', backgroundClip: 'text' }}>Lync</span>
+            <span style={{ position: 'absolute', left: 0, top: 0, color: 'transparent', backgroundImage: `linear-gradient(105deg, transparent ${glint * 140 - 30}%, ${isLight ? 'rgba(60,200,140,0.95)' : 'rgba(255,255,255,0.95)'} ${glint * 140 - 15}%, transparent ${glint * 140}%)`, WebkitBackgroundClip: 'text', backgroundClip: 'text' }}>Lync</span>
           )}
         </div>
       </div>
@@ -322,6 +330,7 @@ const LockupReveal: React.FC<{ t: number; at: number; y: number; waves?: number[
 };
 
 const Logo: React.FC<{ t: number }> = ({ t }) => {
+  const isLight = useLight();
   const k = t - LOGO;
   if (k < -0.45 || t > NOTCH_SCENE + 0.4) return null;
   const away = ramp(sec(t), NOTCH_SCENE - 0.35, NOTCH_SCENE + 0.25);
@@ -329,7 +338,7 @@ const Logo: React.FC<{ t: number }> = ({ t }) => {
   return (
     <div style={{ position: 'absolute', inset: 0, opacity: 1 - away, transform: `scale(${1 + away * 0.25})`, filter: away > 0 ? `blur(${away * 16}px)` : undefined }}>
       <LockupReveal t={t} at={LOGO} y={H / 2 - 30} />
-      <div style={{ position: 'absolute', left: 0, right: 0, top: H / 2 + 80, textAlign: 'center', fontFamily: font.body, fontSize: 38, fontWeight: 600, color: color.pale, letterSpacing: '0.04em', opacity: tag, transform: `translateY(${(1 - tag) * 14}px)` }}>Android ⇄ Mac</div>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: H / 2 + 80, textAlign: 'center', fontFamily: font.body, fontSize: 38, fontWeight: 600, color: isLight ? light.soft : color.pale, letterSpacing: '0.04em', opacity: tag, transform: `translateY(${(1 - tag) * 14}px)` }}>Android ⇄ Mac</div>
       <Flash t={t} at={LOGO} strength={0.35} />
     </div>
   );
@@ -513,6 +522,7 @@ const CheckoutStory: React.FC<{ t: number; at: number; end: number; close: numbe
 
 /** One feature: its neon word, and whatever happens at the notch. */
 const Feature: React.FC<{ t: number; i: number }> = ({ t, i }) => {
+  const isLight = useLight();
   const at = F[i];
   const end = FEND(i);
   if (t < at - 0.1 || t > end + 0.3) return null;
@@ -604,7 +614,7 @@ const Feature: React.FC<{ t: number; i: number }> = ({ t, i }) => {
     body = (
       <>
         {glow > 0 && (
-          <div style={{ position: 'absolute', left: CX - 158 * S, top: LINE, width: 316, transformOrigin: '0 0', transform: `scale(${S})`, opacity: glow }}>
+          <div style={{ position: 'absolute', left: CX - 158 * S, top: LINE, width: 316, transformOrigin: '0 0', transform: `scale(${S})`, opacity: glow, filter: isLight ? 'saturate(0.5)' : undefined }}>
             <DragGlow approach={0.3 + 0.7 * drag} ready={drag > 0.97} summary="3 photos" phone="Pixel 9" />
           </div>
         )}
@@ -874,6 +884,7 @@ const Promises: React.FC<{ t: number }> = ({ t }) => (
 
 /** The two devices together: the Mac with a delivery in its notch, the phone in front showing Lync's activity. */
 const Devices: React.FC<{ t: number }> = ({ t }) => {
+  const isLight = useLight();
   if (t < DEVICES - 0.1 || t > END + 0.4) return null;
   const k = t - DEVICES;
   const mac = springAt(sec(t), DEVICES, 'smooth');
@@ -889,10 +900,10 @@ const Devices: React.FC<{ t: number }> = ({ t }) => {
       <Sweep t={t} at={DEVICES + 0.05} out={END - 0.3} y={130} size={84} lines={[[['Just your '], ['two devices.', true]]]} />
       {/* A soft backlight behind the Mac, and a dark glossy floor the devices stand on. */}
       <div style={{ position: 'absolute', left: CX - 90 - 620, top: 180, width: 1240, height: 700, borderRadius: '50%', background: 'radial-gradient(closest-side, rgba(127,227,176,0.22), rgba(47,181,126,0.08) 55%, rgba(47,181,126,0))', opacity: mac }} />
-      <div style={{ position: 'absolute', left: 0, right: 0, top: FLOOR_Y, bottom: 0, background: 'linear-gradient(180deg, rgba(10,30,22,0.9), rgba(4,9,7,0.95) 60%)', opacity: mac }} />
-      <div style={{ position: 'absolute', left: CX - 700, width: 1400, top: FLOOR_Y - 1, height: 2, background: 'linear-gradient(90deg, rgba(191,255,224,0), rgba(191,255,224,0.35), rgba(191,255,224,0))', opacity: mac }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, top: FLOOR_Y, bottom: 0, background: isLight ? 'linear-gradient(180deg, #eef3f0, #ffffff 70%)' : 'linear-gradient(180deg, rgba(10,30,22,0.9), rgba(4,9,7,0.95) 60%)', opacity: mac }} />
+      <div style={{ position: 'absolute', left: CX - 700, width: 1400, top: FLOOR_Y - 1, height: 2, background: isLight ? 'linear-gradient(90deg, rgba(11,15,13,0), rgba(11,15,13,0.12), rgba(11,15,13,0))' : 'linear-gradient(90deg, rgba(191,255,224,0), rgba(191,255,224,0.35), rgba(191,255,224,0))', opacity: mac }} />
       {/* Reflections: the Mac and the phone mirrored in the floor, fading away. */}
-      <div style={{ position: 'absolute', inset: 0, opacity: 0.16 * mac, WebkitMaskImage: `linear-gradient(180deg, transparent ${FLOOR_Y}px, #000 ${FLOOR_Y + 2}px, transparent ${FLOOR_Y + 230}px)` }}>
+      <div style={{ position: 'absolute', inset: 0, opacity: (isLight ? 0.08 : 0.16) * mac, WebkitMaskImage: `linear-gradient(180deg, transparent ${FLOOR_Y}px, #000 ${FLOOR_Y + 2}px, transparent ${FLOOR_Y + 230}px)` }}>
         <div style={{ position: 'absolute', left: CX - (macW * macS) / 2 - 90, top: 2 * FLOOR_Y - 300, transformOrigin: '0 0', transform: `scale(${macS}, ${-macS})` }}>
           <MacBook linked showBase={false}>
             <MacWallpaper drift={k * 0.3} />
@@ -912,7 +923,7 @@ const Devices: React.FC<{ t: number }> = ({ t }) => {
           )}
         </MacBook>
       </div>
-      <div style={{ position: 'absolute', left: CX + 250, top: 880 - 939, transformOrigin: '50% 100%', transform: `translate(${(1 - phone) * 360}px, ${(1 - phone) * 60}px) rotate(${-4 * phone}deg) scale(0.5)`, opacity: clamp(phone * 2), filter: 'drop-shadow(-30px 40px 50px rgba(0,0,0,0.6))' }}>
+      <div style={{ position: 'absolute', left: CX + 250, top: 880 - 939, transformOrigin: '50% 100%', transform: `translate(${(1 - phone) * 360}px, ${(1 - phone) * 60}px) rotate(${-4 * phone}deg) scale(0.5)`, opacity: clamp(phone * 2), filter: isLight ? 'drop-shadow(-24px 36px 44px rgba(11,40,28,0.3))' : 'drop-shadow(-30px 40px 50px rgba(0,0,0,0.6))' }}>
         <Phone>
           <Img src={staticFile('screens/phone-activity.png')} style={{ width: 412, height: 915, display: 'block' }} />
         </Phone>
@@ -922,6 +933,7 @@ const Devices: React.FC<{ t: number }> = ({ t }) => {
 };
 
 const EndCard: React.FC<{ t: number }> = ({ t }) => {
+  const isLight = useLight();
   if (t < END - 0.45) return null;
   const fade = (from: number) => ramp(sec(t), END + from, END + from + 0.4);
   const pill: React.CSSProperties = { height: 60, padding: '0 28px', borderRadius: 99, display: 'flex', alignItems: 'center', fontFamily: font.body, fontSize: 22, fontWeight: 600 };
@@ -929,15 +941,15 @@ const EndCard: React.FC<{ t: number }> = ({ t }) => {
     <>
       <LockupReveal t={t} at={END} y={H / 2 - 150} />
       <div style={{ position: 'absolute', left: 0, right: 0, top: H / 2 - 20, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
-        <div style={{ fontFamily: font.body, fontSize: 38, fontWeight: 600, color: color.white, opacity: fade(0.6), transform: `translateY(${(1 - fade(0.6)) * 14}px)` }}>
-          Everything from your phone, <span style={{ color: color.mint }}>in your notch.</span>
+        <div style={{ fontFamily: font.body, fontSize: 38, fontWeight: 600, color: isLight ? light.ink : color.white, opacity: fade(0.6), transform: `translateY(${(1 - fade(0.6)) * 14}px)` }}>
+          Everything from your phone, <span style={{ color: isLight ? light.green : color.mint }}>in your notch.</span>
         </div>
-        <div style={{ fontFamily: font.body, fontSize: 28, fontWeight: 500, color: 'rgba(255,255,255,0.72)', opacity: fade(1.0) }}>Free for Android and Mac</div>
+        <div style={{ fontFamily: font.body, fontSize: 28, fontWeight: 500, color: isLight ? light.soft : 'rgba(255,255,255,0.72)', opacity: fade(1.0) }}>Free for Android and Mac</div>
         <div style={{ display: 'flex', gap: 16, marginTop: 10, opacity: fade(1.3), transform: `translateY(${(1 - fade(1.3)) * 14}px)` }}>
-          <div style={{ ...pill, background: color.pale, color: color.onPale }}>Get it on Google Play</div>
-          <div style={{ ...pill, background: 'rgba(255,255,255,0.13)', color: '#fff' }}>Download for Mac</div>
+          <div style={{ ...pill, background: isLight ? light.green : color.pale, color: isLight ? '#fff' : color.onPale }}>Get it on Google Play</div>
+          <div style={{ ...pill, background: isLight ? '#eef3f0' : 'rgba(255,255,255,0.13)', color: isLight ? light.ink : '#fff' }}>Download for Mac</div>
         </div>
-        <div style={{ fontFamily: font.body, fontSize: 20, fontWeight: 500, color: 'rgba(255,255,255,0.5)', opacity: fade(1.5) }}>lyncapp.vercel.app</div>
+        <div style={{ fontFamily: font.body, fontSize: 20, fontWeight: 500, color: isLight ? light.faint : 'rgba(255,255,255,0.5)', opacity: fade(1.5) }}>lyncapp.vercel.app</div>
       </div>
       <Flash t={t} at={END} strength={0.5} />
     </>
@@ -948,7 +960,7 @@ const EndCard: React.FC<{ t: number }> = ({ t }) => {
 // Sound: the same music and effects as the short.
 
 const SOUNDS: [number, string, number][] = [
-  [0, 'wide-music-pair', 1],
+  [0, 'wide-music-launch', 1],
   [0, 'swish', 0.3],
   [b(1.5) - 0.15, 'swish', 0.28],
   [b(4) - 0.15, 'whoosh', 0.42],
@@ -1021,22 +1033,30 @@ const Sounds: React.FC = () => (
 
 /** The site, top right, the whole way through (the end card says it big, so it steps aside there). */
 const SiteTag: React.FC<{ t: number }> = ({ t }) => {
+  const isLight = useLight();
   const show = ramp(sec(t), 0.4, 0.9) * (1 - ramp(sec(t), END - 0.4, END));
   if (show <= 0) return null;
   return (
-    <div style={{ position: 'absolute', right: 56, top: 44, display: 'flex', alignItems: 'center', gap: 12, opacity: show * 0.85, fontFamily: font.body, fontSize: 26, fontWeight: 600, color: color.white, letterSpacing: '0.01em' }}>
+    <div style={{ position: 'absolute', right: 56, top: 44, display: 'flex', alignItems: 'center', gap: 12, opacity: show * 0.85, fontFamily: font.body, fontSize: 26, fontWeight: 600, color: isLight ? light.ink : color.white, letterSpacing: '0.01em' }}>
       <Img src={staticFile('lync-icon.svg')} style={{ width: 34, height: 34 }} />
       lyncapp.vercel.app
     </div>
   );
 };
 
-export const Wide: React.FC<{ bg?: BgKind }> = ({ bg = 'aurora' }) => {
+export const Wide: React.FC<{ bg?: BgKind; look?: Look }> = ({ bg = 'aurora', look = 'dark' }) => (
+  <LookProvider look={look}>
+    <WideFilm bg={bg} />
+  </LookProvider>
+);
+
+const WideFilm: React.FC<{ bg: BgKind }> = ({ bg }) => {
   const t = useCurrentFrame() / 60;
+  const isLight = useLight();
   return (
-    <div style={{ position: 'absolute', inset: 0, width: W, height: H, overflow: 'hidden', background: '#040907' }}>
+    <div style={{ position: 'absolute', inset: 0, width: W, height: H, overflow: 'hidden', background: isLight ? light.bg : '#040907' }}>
       <Sounds />
-      <WideBackground t={t} kind={bg} />
+      {!isLight && <WideBackground t={t} kind={bg} />}
       {t < LOGO + 0.3 && <Hook t={t} />}
       <Logo t={t} />
       <NotchScene t={t} />

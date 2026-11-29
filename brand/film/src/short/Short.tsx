@@ -1,4 +1,5 @@
 import React from 'react';
+import { light, useLight } from '../film/look';
 import { Audio, Img, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { CallCard, CodeCard, NotificationCard } from '../components/Cards';
 import { MacBook, Phone } from '../components/Devices';
@@ -29,6 +30,10 @@ const mixRGB = (a: number[], c: number[], t: number) => `rgb(${a.map((v, i) => M
 const WHITE = [255, 255, 255];
 const MINT = [127, 227, 176];
 const HOT = [190, 255, 225];
+// The light look: ink and green on white, with a brighter green passing through as the glint.
+const INK = [11, 15, 13];
+const GREEN = [19, 135, 90];
+const GLINT_LIGHT = [60, 200, 140];
 
 // ---------------------------------------------------------------------------------------------
 // Type
@@ -53,6 +58,7 @@ export const Sweep: React.FC<{
   left?: number;
   right?: number;
 }> = ({ t, at, out, lines, size, display, y = H / 2, glow, stagger = 0.022, style, left = 60, right = 60 }) => {
+  const isLight = useLight();
   if (t < at - 0.05 || t > out + 0.3) return null;
   const e = clamp((t - out) / 0.22);
   let n = 0;
@@ -85,7 +91,7 @@ export const Sweep: React.FC<{
                 const p = clamp((t - start) / 0.26);
                 const ease = 1 - Math.pow(1 - p, 3);
                 const glint = Math.exp(-Math.pow((t - start - 0.22) / 0.13, 2));
-                const base = accent ? MINT : WHITE;
+                const base = isLight ? (accent ? GREEN : INK) : accent ? MINT : WHITE;
                 return (
                   <span
                     key={ci}
@@ -95,8 +101,8 @@ export const Sweep: React.FC<{
                       opacity: ease,
                       transform: `translateY(${(1 - ease) * 0.32}em)`,
                       filter: p < 1 ? `blur(${(1 - ease) * 10}px)` : undefined,
-                      color: mixRGB(base, HOT, glint * 0.9),
-                      textShadow: glow || accent ? `0 0 ${0.25 * size}px rgba(51,255,171,${0.35 + glint * 0.4})` : glint > 0.05 ? `0 0 ${0.3 * size}px rgba(51,255,171,${glint * 0.6})` : undefined,
+                      color: isLight ? mixRGB(base, GLINT_LIGHT, glint * 0.7) : mixRGB(base, HOT, glint * 0.9),
+                      textShadow: isLight ? undefined : glow || accent ? `0 0 ${0.25 * size}px rgba(51,255,171,${0.35 + glint * 0.4})` : glint > 0.05 ? `0 0 ${0.3 * size}px rgba(51,255,171,${glint * 0.6})` : undefined,
                     }}
                   >
                     {ch}
@@ -113,6 +119,7 @@ export const Sweep: React.FC<{
 
 /** A neon word: an outline lit from inside, flickering on like a tube, with an icon beside it. */
 export const NeonWord: React.FC<{ t: number; at: number; out: number; word: string; icon: string; y: number; size?: number }> = ({ t, at, out, word, icon, y, size = 190 }) => {
+  const isLight = useLight();
   const k = t - at;
   if (k < 0 || t > out + 0.3) return null;
   const flicker = k < 0.05 ? 1 : k < 0.1 ? 0.25 : k < 0.15 ? 1 : k < 0.2 ? 0.5 : 1;
@@ -135,19 +142,24 @@ export const NeonWord: React.FC<{ t: number; at: number; out: number; word: stri
         filter: e > 0 ? `blur(${e * 14}px)` : undefined,
       }}
     >
-      <div style={{ filter: 'drop-shadow(0 0 10px rgba(51,255,171,0.9)) drop-shadow(0 0 30px rgba(51,255,171,0.6))' }}>
-        <Icon name={icon} size={size * 0.58} color={color.pale} />
+      <div style={{ filter: isLight ? undefined : 'drop-shadow(0 0 10px rgba(51,255,171,0.9)) drop-shadow(0 0 30px rgba(51,255,171,0.6))' }}>
+        <Icon name={icon} size={size * 0.58} color={isLight ? light.green : color.pale} />
       </div>
       <span
-        style={{
-          fontFamily: font.body,
-          fontWeight: 700,
-          fontSize: size,
-          letterSpacing: '-0.03em',
-          color: 'rgba(218,251,238,0.12)',
-          WebkitTextStroke: `4px ${color.pale}`,
-          textShadow: neon,
-        }}
+        style={
+          isLight
+            ? // On white: solid ink, no glow (light on white disappears).
+              { fontFamily: font.body, fontWeight: 800, fontSize: size, letterSpacing: '-0.035em', color: light.ink }
+            : {
+                fontFamily: font.body,
+                fontWeight: 700,
+                fontSize: size,
+                letterSpacing: '-0.03em',
+                color: 'rgba(218,251,238,0.12)',
+                WebkitTextStroke: `4px ${color.pale}`,
+                textShadow: neon,
+              }
+        }
       >
         {word}
       </span>
@@ -203,8 +215,11 @@ export const Ring: React.FC<{ r: number; strength: number; spin: number; w?: num
 
 /** A flash of pale light on a hit. */
 export const Flash: React.FC<{ t: number; at: number; strength?: number }> = ({ t, at, strength = 0.7 }) => {
+  const isLight = useLight();
   const k = t - at;
   if (k < 0 || k > 0.5) return null;
+  // On white a "screen" flash does nothing: a soft mint wash instead.
+  if (isLight) return <div style={{ position: 'absolute', inset: 0, background: '#e3f7ec', opacity: 0.8 * strength * Math.pow(1 - k / 0.5, 2.2) }} />;
   return <div style={{ position: 'absolute', inset: 0, background: '#dafbee', opacity: strength * Math.pow(1 - k / 0.5, 2.2), mixBlendMode: 'screen' }} />;
 };
 

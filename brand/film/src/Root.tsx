@@ -6,6 +6,7 @@ import { FPS, sec } from './film/motion';
 import { FILM_LENGTH, OneTake } from './film/OneTake';
 import { Short, SHORT_SECONDS } from './short/Short';
 import { Wide, WIDE_SECONDS } from './wide/Wide';
+import { SendPhotos, SOCIAL_FPS, SOCIAL_SECONDS, SOCIAL_SIZE } from './social/SendPhotos';
 import { Review, REVIEW_FPS, REVIEW_SECONDS, REVIEW_SIZE } from './review/Review';
 
 /** Holds each frame until Figtree and Galindo have loaded, so nothing renders in a fallback face. */
@@ -31,6 +32,10 @@ export const Root: React.FC = () => (
     <Composition id="Wide" component={(p: { bg?: 'silk' | 'grid' | 'aurora' }) => <WithFonts><Wide bg={p.bg} /></WithFonts>} defaultProps={{ bg: 'aurora' as const }} durationInFrames={sec(WIDE_SECONDS)} width={1920} height={1080} fps={FPS} />
     {/* Play's permission review video, from screen recordings in public/review (not committed). */}
     <Composition id="Review" component={() => <WithFonts><Review /></WithFonts>} durationInFrames={Math.round(REVIEW_SECONDS * REVIEW_FPS)} {...REVIEW_SIZE} fps={REVIEW_FPS} />
+    {/* A rough social clip for X: the camera follows sending photos to the Mac. */}
+    <Composition id="SendPhotos" component={() => <WithFonts><SendPhotos /></WithFonts>} durationInFrames={Math.round(SOCIAL_SECONDS * SOCIAL_FPS)} {...SOCIAL_SIZE} fps={SOCIAL_FPS} />
+    {/* The launch film in the light look: ink and green on white; Lync's own UI stays dark. */}
+    <Composition id="WideLight" component={() => <WithFonts><Wide look="light" /></WithFonts>} durationInFrames={sec(WIDE_SECONDS)} width={1920} height={1080} fps={FPS} />
     <Composition id="CardsCheck" component={() => <WithFonts><CardsCheck /></WithFonts>} width={896} height={1300} fps={FPS} durationInFrames={1} />
     <Composition id="DevicesCheck" component={() => <WithFonts><DevicesCheck /></WithFonts>} width={1920} height={1080} fps={FPS} durationInFrames={1} />
   </>
